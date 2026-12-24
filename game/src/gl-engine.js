@@ -54,6 +54,23 @@ class MeshBuilder {
     }
   }
   quad(a, b, c, d, color, glow = 0, alpha = 1) { this.tri(a, b, c, color, glow, alpha); this.tri(a, c, d, color, glow, alpha); }
+  // Triangle with a colour per vertex — smooth terrain/path blending.
+  triC(a, b, c, ca, cb, cc) {
+    const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+    const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+    let nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
+    const l = Math.hypot(nx,ny,nz)||1; nx/=l; ny/=l; nz/=l;
+    [[a,ca],[b,cb],[c,cc]].forEach(([p,col])=>{
+      this.pos.push(p[0],p[1],p[2]); this.nor.push(nx,ny,nz);
+      this.col.push(col[0],col[1],col[2]); this.glow.push(0); this.alpha.push(1);
+    });
+  }
+  // One grass blade: a bent tapered triangle, drawn both windings.
+  blade(x, y, z, h, lean, yaw, color) {
+    const dx = Math.sin(yaw), dz = Math.cos(yaw), px = dz*0.09, pz = -dx*0.09;
+    const a=[x-px,y,z-pz], b=[x+px,y,z+pz], tip=[x+dx*lean, y+h, z+dz*lean];
+    this.tri(a,b,tip,color); this.tri(b,a,tip,shadeColorArr(color,0.9));
+  }
   // Axis-aligned box centred at (x,y,z) with half extents, optional yaw.
   box(x, y, z, hx, hy, hz, color, yaw = 0, glow = 0) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -179,25 +196,41 @@ class ValleyRenderer {
       attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aCol;
       attribute float aGlow; attribute float aAlpha;
       uniform mat4 uMVP; uniform mat4 uModel;
-      varying vec3 vCol; varying vec3 vNor; varying float vGlow; varying float vAlpha; varying float vDepth;
+      varying vec3 vCol; varying vec3 vNor; varying float vGlow; varying float vAlpha; varying float vDepth; varying vec3 vWorld; varying vec2 vClip;
       void main() {
         vec4 wp = uModel * vec4(aPos, 1.0);
         gl_Position = uMVP * wp;
         vNor = mat3(uModel) * aNor; vCol = aCol; vGlow = aGlow; vAlpha = aAlpha;
-        vDepth = gl_Position.w;
+        vDepth = gl_Position.w; vWorld = wp.xyz; vClip = gl_Position.xy / gl_Position.w;
       }`;
     const fs = `
       precision mediump float;
-      varying vec3 vCol; varying vec3 vNor; varying float vGlow; varying float vAlpha; varying float vDepth;
+      varying vec3 vCol; varying vec3 vNor; varying float vGlow; varying float vAlpha; varying float vDepth; varying vec3 vWorld; varying vec2 vClip;
       uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uGroundCol;
       uniform vec3 uFogCol; uniform float uFogNear; uniform float uFogFar; uniform float uNight;
+      uniform mat4 uLightVP; uniform sampler2D uShadowMap; uniform float uShadowStrength;
       void main() {
         vec3 n = normalize(vNor);
         float diff = pow(clamp(dot(n, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0), 1.6);  // wrap light: soft shadow sides
         vec3 hemi = mix(uGroundCol, uSkyCol, n.y * 0.5 + 0.5);
-        vec3 col = vCol * (hemi + uSunCol * diff);
+        float shadow = 1.0;
+        if (uShadowStrength > 0.01) {
+          vec4 lp = uLightVP * vec4(vWorld, 1.0);
+          vec3 sc = lp.xyz / lp.w * 0.5 + 0.5;
+          if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0 && sc.z < 1.0) {
+            float bias = 0.0016 + 0.0022 * (1.0 - clamp(dot(n, normalize(uSunDir)), 0.0, 1.0));
+            float lit = 0.0; vec2 texel = vec2(1.0 / 2048.0);
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+              lit += step(sc.z - bias, texture2D(uShadowMap, sc.xy + vec2(float(i), float(j)) * texel).r);
+            shadow = mix(1.0, lit / 9.0, uShadowStrength);
+          }
+        }
+        vec3 col = vCol * (hemi + uSunCol * diff * shadow);
         col += vec3(1.0, 0.72, 0.38) * vGlow * (0.16 + uNight * 0.75);
         col = pow(col * 1.12, vec3(0.94));   // gentle warm lift, no blown highlights
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(lum), col, 0.92);                       // tame saturation
+        col *= 1.0 - 0.16 * smoothstep(0.55, 1.25, length(vClip));  // soft vignette
         float fog = smoothstep(uFogNear, uFogFar, vDepth);
         col = mix(col, uFogCol, fog);
         gl_FragColor = vec4(col, vAlpha);
@@ -214,10 +247,70 @@ class ValleyRenderer {
     this.loc = {};
     for (const name of ['aPos','aNor','aCol','aGlow','aAlpha'])
       this.loc[name] = gl.getAttribLocation(this.prog, name);
-    for (const name of ['uMVP','uModel','uSunDir','uSunCol','uSkyCol','uGroundCol','uFogCol','uFogNear','uFogFar','uNight'])
+    for (const name of ['uMVP','uModel','uSunDir','uSunCol','uSkyCol','uGroundCol','uFogCol','uFogNear','uFogFar','uNight','uLightVP','uShadowMap','uShadowStrength'])
       this.loc[name] = gl.getUniformLocation(this.prog, name);
     gl.enable(gl.DEPTH_TEST);
+    this.initShadowMap();
   }
+  // 2048px depth-texture shadow map from the sun; silently off if unsupported.
+  initShadowMap() {
+    const gl = this.gl;
+    this.shadowOK = false;
+    if (!gl.getExtension('WEBGL_depth_texture')) return;
+    const size = 2048;
+    this.shadowTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT, null);
+    this.shadowFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0);
+    this.shadowOK = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const vs = 'attribute vec3 aPos; uniform mat4 uMVP; void main(){ gl_Position = uMVP * vec4(aPos,1.0); }';
+    const fs = 'precision mediump float; void main(){ gl_FragColor = vec4(1.0); }';
+    const compile = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
+    this.depthProg = gl.createProgram();
+    gl.attachShader(this.depthProg, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(this.depthProg, compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(this.depthProg);
+    this.depthLoc = { aPos: gl.getAttribLocation(this.depthProg, 'aPos'),
+                      uMVP: gl.getUniformLocation(this.depthProg, 'uMVP') };
+    this.shadowSize = size;
+  }
+  // Render casters into the shadow map; returns light view-projection.
+  renderShadowMap(meshes, center, sunDir, radius) {
+    const gl = this.gl;
+    if (!this.shadowOK) return null;
+    const eye = [center[0] + sunDir[0] * 160, center[1] + sunDir[1] * 160, center[2] + sunDir[2] * 160];
+    const view = mat4LookAt(eye, center, [0, 1, 0]);
+    const r = radius, nf = 1 / (40 - 320);
+    const ortho = [1/r,0,0,0, 0,1/r,0,0, 0,0,2*nf,0, 0,0,(320+40)*nf,1];
+    const lightVP = mat4Multiply(ortho, view);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+    gl.viewport(0, 0, this.shadowSize, this.shadowSize);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(this.depthProg);
+    gl.uniformMatrix4fv(this.depthLoc.uMVP, false, lightVP);
+    gl.enableVertexAttribArray(this.depthLoc.aPos);
+    for (const mesh of meshes) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.pos);
+      gl.vertexAttribPointer(this.depthLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(this.prog);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+    gl.uniform1i(this.loc.uShadowMap, 0);
+    gl.uniformMatrix4fv(this.loc.uLightVP, false, lightVP);
+    return lightVP;
+  }
+  setShadowStrength(v) { this.gl.uniform1f(this.loc.uShadowStrength, this.shadowOK ? v : 0); }
+  dispose(mesh) { const gl = this.gl; for (const k of ['pos','nor','col','glow','alpha']) gl.deleteBuffer(mesh[k]); }
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.floor(this.canvas.clientWidth * dpr), h = Math.floor(this.canvas.clientHeight * dpr);

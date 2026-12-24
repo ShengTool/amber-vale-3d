@@ -389,7 +389,7 @@ function buildDynamicMesh() {
   const b = new MeshBuilder();
   const t = state.time;
   // water: river ribbon + sea sheet, gently breathing colour
-  const waterCol = mixColor(hexColor('#4d7d8a'), hexColor('#6fa0a8'), (Math.sin(t * 0.7) + 1) / 2);
+  const waterCol = mixColor(hexColor('#3e6e7c'), hexColor('#5d8f99'), (Math.sin(t * 0.7) + 1) / 2);
   for (let z = -WORLD.z; z < WORLD.z; z += 7) {
     const x1 = riverCenterX(z), x2 = riverCenterX(z + 7);
     if (x1 > 112) continue;
@@ -547,13 +547,13 @@ function buildDynamicMesh() {
   // drifting clouds: clustered soft puffs with warm-lit tops
   for (let i = 0; i < 9; i++) {
     const cx = ((i * 67 + t * 1.6) % 460) - 230 + player.x * 0.4;
-    const cz = -140 + (i * 41) % 280, cy = 64 + (i % 3) * 9;
-    const cloud = mixColor(hexColor('#fdfaf2'), hexColor('#3a4050'), state.night * 0.85);
-    const shade = mixColor(hexColor('#d8dde0'), hexColor('#2e3442'), state.night * 0.85);
-    b.blob(cx, cy, cz, 11 + (i % 4) * 2.6, cloud, 0.34, 0, 0.92, i * 2);
-    b.blob(cx + 9.5, cy - 1.1, cz + 3, 7.6, shade, 0.36, 0, 0.9, i * 3);
-    b.blob(cx - 8.5, cy - 0.8, cz - 2, 6.8, cloud, 0.36, 0, 0.9, i * 5);
-    b.blob(cx + 2.5, cy + 2.6, cz - 1, 6.2, cloud, 0.42, 0, 0.94, i * 7);
+    const cz = -140 + (i * 41) % 280, cy = 86 + (i % 3) * 10;
+    const cloud = mixColor(hexColor('#f4efe1'), hexColor('#3a4050'), state.night * 0.85);
+    const shade = mixColor(hexColor('#dfe3da'), hexColor('#2e3442'), state.night * 0.85);
+    b.blob(cx, cy, cz, 11 + (i % 4) * 2.6, cloud, 0.24, 0, 1, i * 2);
+    b.blob(cx + 9.5, cy - 1.1, cz + 3, 7.6, shade, 0.26, 0, 1, i * 3);
+    b.blob(cx - 8.5, cy - 0.8, cz - 2, 6.8, cloud, 0.26, 0, 1, i * 5);
+    b.blob(cx + 2.5, cy + 2.6, cz - 1, 6.2, cloud, 0.3, 0, 1, i * 7);
   }
   // chimney smoke: soft puffs rising and drifting east
   for (const ch of CHIMNEYS) {
@@ -598,9 +598,9 @@ function cameraEye() {
     player.z + Math.cos(camera.yaw) * cp * camera.dist,
   ];
 }
-const DAY = {
-  sky: hexColor('#c2d8dc'), fog: hexColor('#ccdccf'), sun: [0.55, 0.85, 0.35],
-  sunCol: [0.88, 0.8, 0.63], skyCol: [0.42, 0.48, 0.5], groundCol: [0.3, 0.32, 0.24],
+const DAY = {   // golden hour: low warm sun, cream horizon haze
+  sky: hexColor('#aec6cc'), fog: hexColor('#c9d4c2'), sun: [0.68, 0.52, 0.34],
+  sunCol: [1.02, 0.82, 0.56], skyCol: [0.36, 0.42, 0.46], groundCol: [0.27, 0.29, 0.2],
 };
 const NIGHT = {
   sky: hexColor('#1d2433'), fog: hexColor('#232b3a'), sun: [-0.5, 0.75, -0.45],
@@ -624,14 +624,20 @@ function frame(now) {
     [lerp(DAY.sun[0], NIGHT.sun[0], n), lerp(DAY.sun[1], NIGHT.sun[1], n), lerp(DAY.sun[2], NIGHT.sun[2], n)],
     lerpColor(DAY.sunCol, NIGHT.sunCol, n), lerpColor(DAY.skyCol, NIGHT.skyCol, n),
     lerpColor(DAY.groundCol, NIGHT.groundCol, n), lerpColor(DAY.fog, NIGHT.fog, n),
-    110, 360, n);
+    120, 400, n);
   const eye = cameraEye();
   const target = [player.x, groundY(player.x, player.z) + 2.4, player.z];
   const vp = mat4Multiply(mat4Perspective(0.62, aspect, 0.5, 900), mat4LookAt(eye, target, [0, 1, 0]));
-  renderer.draw(staticMesh, vp, mat4Identity());
   const dyn = buildDynamicMesh().build(gl);
+  const sunDir = [lerp(DAY.sun[0], NIGHT.sun[0], n), lerp(DAY.sun[1], NIGHT.sun[1], n), lerp(DAY.sun[2], NIGHT.sun[2], n)];
+  renderer.renderShadowMap([staticMesh, dyn],
+    [player.x, groundY(player.x, player.z), player.z], sunDir, 78);
+  renderer.setShadowStrength(0.62 * (1 - n));
+  renderer.resize();
+  renderer.draw(staticMesh, vp, mat4Identity());
   renderer.draw(dyn, vp, mat4Identity(), true);
-  requestAnimationFrame(frame);
+  renderer.dispose(dyn);
+  if (!window.__shotFrozen) requestAnimationFrame(frame);
 }
 
 /* ---------- screenshot staging (?shot=cover|map|night|quest) ---------- */
@@ -640,7 +646,7 @@ function stageShot(name) {
   if (name === 'cover') {
     player.x = -40; player.z = 42; player.yaw = -2.35;
     cart.x = -45.5; cart.z = 37; cart.yaw = -1.55;
-    camera.yaw = 0.72; camera.pitch = 0.33; camera.dist = 31;
+    camera.yaw = 0.72; camera.pitch = 0.29; camera.dist = 32;
     state.route = { x: valley.bridge.x, z: valley.bridge.z };
   } else if (name === 'map') {
     player.x = -40; player.z = 42; player.yaw = -2.35;
@@ -652,7 +658,7 @@ function stageShot(name) {
     player.x = valley.bridge.x - 4; player.z = valley.bridge.z; player.yaw = Math.PI / 2;
     player.riding = true;
     cart.x = player.x; cart.z = player.z; cart.yaw = player.yaw;
-    camera.yaw = -0.95; camera.pitch = 0.32; camera.dist = 27;
+    camera.yaw = -0.95; camera.pitch = 0.27; camera.dist = 28;
     state.errand = 3; refreshQuestCard();
   } else if (name === 'quest') {
     state.errand = 1; state.herbs = 2;
@@ -671,5 +677,5 @@ function stageShot(name) {
 refreshQuestCard();
 drawMinimap();
 const shot = new URLSearchParams(location.search).get('shot');
-if (shot) stageShot(shot);
-requestAnimationFrame(frame);
+if (shot) { stageShot(shot); state.time = 14.2; window.__shotFrozen = true; }
+if (shot) frame(performance.now()); else requestAnimationFrame(frame);

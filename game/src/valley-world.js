@@ -92,9 +92,9 @@ function terrainColor(x, z, h, slope) {
   else if (h > 26) c = hexColor('#ece8de');
   else if (h > 15 || slope > 0.85) c = mixColor(hexColor('#8d8172'), hexColor('#7a6f60'), patch);
   else if (h > 9) c = mixColor(hexColor('#7d8f57'), hexColor('#8a7f72'), (h - 9) / 7);
-  else c = mixColor(hexColor('#5d8543'), hexColor('#86a758'), patch);
+  else c = mixColor(hexColor('#5f7a45'), hexColor('#7f9455'), patch);
   if (h > WATER_Y + 0.35 && h < 9 && patch > 0.78)               // dry meadow drifts
-    c = mixColor(c, hexColor('#a9a05e'), (patch - 0.78) * 1.6);
+    c = mixColor(c, hexColor('#a79a63'), (patch - 0.78) * 1.6);
   const road = distToRoad(x, z);
   if (road < 2.9 && h > WATER_Y + 0.3 && h < 12) {
     const edge = Math.max(0, Math.min(1, (road - 1.55) / 1.35));
@@ -108,17 +108,21 @@ function terrainColor(x, z, h, slope) {
 
 function buildTerrainMesh() {
   const b = new MeshBuilder();
-  const step = 2.3;
+  const step = 1.7;
   for (let x = -WORLD.x; x < WORLD.x; x += step) {
     for (let z = -WORLD.z; z < WORLD.z; z += step) {
       const corners = [[x, z], [x + step, z], [x + step, z + step], [x, z + step]];
       const hs = corners.map(([cx, cz]) => terrainHeight(cx, cz));
-      const cx = x + step / 2, cz = z + step / 2, ch = terrainHeight(cx, cz);
-      const slope = Math.max(...hs) - Math.min(...hs);
-      const col = terrainColor(cx, cz, ch, slope / step);
+      const slope = (Math.max(...hs) - Math.min(...hs)) / step;
+      const cols = corners.map(([cx, cz], i) => terrainColor(cx, cz, hs[i], slope));
       const p = corners.map(([px, pz], i) => [px, hs[i], pz]);
-      if (((x / step + z / step) | 0) % 2 === 0) { b.tri(p[0], p[2], p[1], col); b.tri(p[0], p[3], p[2], col); }
-      else { b.tri(p[0], p[3], p[1], col); b.tri(p[1], p[3], p[2], col); }
+      if (((x / step + z / step) | 0) % 2 === 0) {
+        b.triC(p[0], p[2], p[1], cols[0], cols[2], cols[1]);
+        b.triC(p[0], p[3], p[2], cols[0], cols[3], cols[2]);
+      } else {
+        b.triC(p[0], p[3], p[1], cols[0], cols[3], cols[1]);
+        b.triC(p[1], p[3], p[2], cols[1], cols[3], cols[2]);
+      }
     }
   }
   return b;
@@ -128,7 +132,7 @@ function buildTerrainMesh() {
 const PALETTE = {
   plaster: '#ecd9b4', plaster2: '#e3cda2', timber: '#6d4c33', roofRed: '#b05a3e',
   roofSlate: '#74808a', roofThatch: '#c9a862', stone: '#a39a8a', stoneDark: '#7e7565',
-  wood: '#966f47', woodDark: '#6d4c2e', leaf: '#4f7d40', leaf2: '#63914a', pine: '#3f6547',
+  wood: '#966f47', woodDark: '#6d4c2e', leaf: '#527a42', leaf2: '#648a4c', pine: '#40634a',
   trunk: '#654630', cream: '#f4ead2', brick: '#b06647', amber: '#d98a3d',
 };
 const colliders = [];   // {x,z,r} circles the player and cart cannot enter
@@ -253,18 +257,20 @@ function buildTree(b, x, z, s, pine) {
   b.cylinder(x, y, z, 0.3 * s, 1.7 * s, C(PALETTE.trunk), 7, 0.17 * s);
   const seed = rng() * 10;
   if (pine) {
-    const tiers = [[1.65, 1.0, 2.5], [1.28, 2.15, 2.2], [0.88, 3.25, 1.9], [0.45, 4.25, 1.3]];
+    const tiers = [[1.85, 0.85, 2.3], [1.45, 1.95, 2.05], [1.02, 2.95, 1.8], [0.55, 3.85, 1.45]];
     tiers.forEach(([r, hgt, hh], i) =>
       b.cone(x, y + hgt * s, z, r * s, hh * s, shadeColor(PALETTE.pine, 0.92 + i * 0.09), 8));
   } else {
-    const autumn = rng() > 0.9;
-    const base = autumn ? '#b5763a' : (rng() > 0.5 ? PALETTE.leaf : PALETTE.leaf2);
+    const autumn = rng() > 0.94;
+    const base = autumn ? '#a9743f' : (rng() > 0.5 ? PALETTE.leaf : PALETTE.leaf2);
     for (const [dx, dz, a] of [[0.8, 0.2, 0.7], [-0.7, 0.4, 2.4], [0.1, -0.8, 4.2]])
       b.beam([x, y + 1.45 * s, z], [x + dx * s, y + 2.3 * s, z + dz * s], 0.11 * s, C(PALETTE.trunk));
     b.blob(x, y + 3.15 * s, z, 1.75 * s, C(base), 0.88, 0, 1, seed);
     b.blob(x + 1.05 * s, y + 2.55 * s, z + 0.45 * s, 1.15 * s, shadeColor(base, 1.13), 0.85, 0, 1, seed + 2);
     b.blob(x - 1.0 * s, y + 2.7 * s, z - 0.4 * s, 1.05 * s, shadeColor(base, 0.94), 0.85, 0, 1, seed + 4);
     b.blob(x + 0.25 * s, y + 4.05 * s, z - 0.2 * s, 1.0 * s, shadeColor(base, 1.2), 0.82, 0, 1, seed + 6);
+    b.blob(x - 0.55 * s, y + 3.6 * s, z + 0.75 * s, 0.78 * s, shadeColor(base, 1.08), 0.85, 0, 1, seed + 8);
+    b.blob(x + 0.85 * s, y + 3.45 * s, z - 0.65 * s, 0.72 * s, shadeColor(base, 0.9), 0.85, 0, 1, seed + 10);
     if (rng() > 0.55)  // orchard fruit dots
       for (let i = 0; i < 7; i++) {
         const a = rng() * Math.PI * 2;
@@ -679,17 +685,20 @@ function scatterNature(b) {
   /* Ground detail: grass tufts and wildflowers, denser near roads and
      landmarks where the camera actually looks. */
   let tufts = 0; guard = 0;
-  while (tufts < 1500 && guard++ < 12000) {
+  while (tufts < 2600 && guard++ < 20000) {
     const near = LANDMARKS[(rng() * LANDMARKS.length) | 0];
     const x = rng() > 0.45 ? near.x + (rng() * 2 - 1) * 34 : (rng() * 2 - 1) * (WORLD.x - 10);
     const z = rng() > 0.45 ? near.z + (rng() * 2 - 1) * 30 : (rng() * 2 - 1) * (WORLD.z - 10);
     const h = terrainHeight(x, z);
     if (h < WATER_Y + 0.45 || h > 13 || distToRoad(x, z) < 2.6 || distToRiver(x, z) < 8.4) continue;
-    const s = 0.17 + rng() * 0.2;
-    b.cone(x, h + 0.03, z, s, s * 2.1, C(rng() > 0.5 ? '#74a854' : '#86b45e'), 5);
+    const s = 0.34 + rng() * 0.34;
+    const gcol = C(rng() > 0.5 ? '#6d8f4e' : '#7d9a58');
+    for (let bl = 0; bl < 4; bl++)
+      b.blade(x + (rng() - 0.5) * 0.4, h + 0.02, z + (rng() - 0.5) * 0.4,
+              s * (0.8 + rng() * 0.5), 0.12 + rng() * 0.16, rng() * Math.PI * 2, gcol);
     if (rng() > 0.72) {
-      b.cone(x + 0.22, h + 0.03, z + 0.14, s * 0.8, s * 1.8, C('#8fb464'), 5);
-      b.blob(x + 0.22, h + s * 1.95, z + 0.14, 0.1,
+      b.blade(x + 0.22, h + 0.02, z + 0.14, s * 1.15, 0.08, rng() * 6.28, C('#87a05e'));
+      b.blob(x + 0.24, h + s * 1.2, z + 0.16, 0.1,
              C(['#e9dcbc', '#e3b34e', '#c98aa8', '#d98a6a'][(rng() * 4) | 0]), 0.8, 0, 1, tufts);
     }
     tufts++;
@@ -703,8 +712,8 @@ function scatterNature(b) {
       const h = terrainHeight(x, z);
       if (h > WATER_Y + 1.1) continue;
       for (let i = 0; i < 3; i++)
-        b.cone(x + (rng() - 0.5) * 0.8, Math.max(h, WATER_Y - 0.2), z + (rng() - 0.5) * 0.8,
-               0.13, 1.15 + rng() * 0.6, C(i ? '#7d9a58' : '#a9a05e'), 5);
+        b.blade(x + (rng() - 0.5) * 0.8, Math.max(h, WATER_Y - 0.2), z + (rng() - 0.5) * 0.8,
+               1.15 + rng() * 0.6, 0.14, rng() * 6.28, C(i ? '#7d9a58' : '#a79a63'));
     }
   }
   for (const [a, bb] of ROADS) {                                    // signposts
