@@ -11,18 +11,23 @@ const staticMesh = valley.builder.build(gl);
 /* ---------- people, errands, shards ---------- */
 const NPCS = [
   { name: 'Marta the baker', x: -58, z: 12, coat: '#a34d0f', hat: '#e3c878', home: 'village',
+    style: { dress: true, apron: true, bun: true, hair: '#7a5a44', scarf: '#e3c878' },
     lines: ['Morning, courier. The mill parcel is by the door — mind the bridge planks, they sing when wet.',
             'Emberwick smells of woodsmoke and plum jam. That is how you know you are home.'] },
   { name: 'Old Fenwick', x: -15, z: -46, coat: '#5d6468', hat: '#4a4038', home: 'mill',
+    style: { beard: true, hair: '#b8b0a2', trousers: '#4a4238', scarf: '#8c3b2e' },
     lines: ['Wheel turns, river pays. Forty years I have listened to that creak.',
             'Flour for the village, news for me. Fair trade, courier.'] },
   { name: 'Wren the herbalist', x: 6, z: -84, coat: '#5f7a45', hat: '#7d8f57', home: 'camp',
+    style: { dress: true, hair: '#4e3826', scarf: '#d9a441' },
     lines: ['Moonherb only opens its silver leaves where the ground stays damp. Three sprigs, if you please.',
             'The valley provides, courier. We just have to walk gently.'] },
   { name: 'Keeper Sella', x: 122, z: -68, coat: '#8c3b2e', hat: '#f0e6cf', home: 'lighthouse',
+    style: { dress: true, bun: true, hair: '#33261a', scarf: '#f0e6cf' },
     lines: ['The lamp drinks oil and gives back safe harbours. A fair bargain.',
             'On clear nights you can see the far shore blink back at us.'] },
   { name: 'Ferryman Bram', x: 62, z: 12, coat: '#3f5a63', hat: '#65482c', home: 'dock',
+    style: { beard: true, hair: '#5d4230', trousers: '#3f4a4a', scarf: '#c96f4a' },
     lines: ['River is high but honest today. The cart bridge will hold you fine.',
             'I ferry letters, goats, and once a very determined wedding cake.'] },
 ];
@@ -393,6 +398,35 @@ function buildDynamicMesh() {
   }
   b.quad([104, WATER_Y, -WORLD.z], [WORLD.x + 60, WATER_Y, -WORLD.z],
          [WORLD.x + 60, WATER_Y, WORLD.z], [104, WATER_Y, WORLD.z], waterCol, 0, 0.9);
+  // foam lace along both river banks and the shoreline, breathing with time
+  for (let z = -WORLD.z; z < WORLD.z - 6; z += 6) {
+    const x1 = riverCenterX(z), x2 = riverCenterX(z + 6);
+    if (x1 > 112) continue;
+    const foamA = 0.34 + Math.sin(t * 1.3 + z * 0.35) * 0.16;
+    for (const side of [-1, 1])
+      b.quad([x1 + side * 6.7, WATER_Y + 0.05, z], [x1 + side * 7.6, WATER_Y + 0.05, z],
+             [x2 + side * 7.6, WATER_Y + 0.05, z + 6], [x2 + side * 6.7, WATER_Y + 0.05, z + 6],
+             hexColor('#eef3ec'), 0, foamA);
+  }
+  for (let z = -WORLD.z; z < WORLD.z - 8; z += 8) {
+    const sx1 = 110 + Math.sin(z * 0.05) * 6, sx2 = 110 + Math.sin((z + 8) * 0.05) * 6;
+    b.quad([sx1, WATER_Y + 0.05, z], [sx1 + 2.4, WATER_Y + 0.05, z],
+           [sx2 + 2.4, WATER_Y + 0.05, z + 8], [sx2, WATER_Y + 0.05, z + 8],
+           hexColor('#eef3ec'), 0, 0.3 + Math.sin(t * 1.1 + z * 0.3) * 0.14);
+  }
+  // sun sparkle flecks drifting on river and sea
+  const sparkRng = mulberry32(4242);
+  for (let i = 0; i < 90; i++) {
+    const onSea = sparkRng() > 0.55;
+    const z = (sparkRng() * 2 - 1) * (WORLD.z - 8);
+    const x = onSea ? 112 + sparkRng() * 55 : riverCenterX(z) + (sparkRng() * 2 - 1) * 5.6;
+    const tw = Math.sin(t * 2.6 + i * 2.39);
+    if (tw < 0.45) continue;
+    const sz2 = 0.5 + tw * 0.55;
+    b.quad([x - sz2, WATER_Y + 0.07, z], [x + sz2, WATER_Y + 0.07, z],
+           [x + sz2 * 0.6, WATER_Y + 0.07, z + 0.32], [x - sz2 * 0.6, WATER_Y + 0.07, z + 0.32],
+           hexColor('#fdf3d8'), 0.5, (tw - 0.45) * 0.85 * (1 - state.night * 0.55));
+  }
   // waterfall sheet at Greyfall
   const f = landmark('falls');
   b.quad([f.x - 6, groundY(f.x, f.z) + 9.5, f.z - 3], [f.x - 6, groundY(f.x, f.z) + 9.5, f.z + 3],
@@ -401,10 +435,26 @@ function buildDynamicMesh() {
   // mill waterwheel, turning
   const m = landmark('mill'), my = groundY(m.x, m.z);
   const wheelX = m.x + 3.6, wheelY = my + 2.6, wheelZ = m.z + 1.5, spin = t * 0.55;
-  for (let i = 0; i < 8; i++) {
-    const a = spin + i * Math.PI / 4;
-    b.box(wheelX, wheelY + Math.sin(a) * 2.1, wheelZ + Math.cos(a) * 2.1, 0.16, 0.5, 0.5, hexColor(PALETTE.woodDark));
-    b.box(wheelX, wheelY + Math.sin(a) * 1.05, wheelZ + Math.cos(a) * 1.05, 0.1, 1.05, 0.12, hexColor(PALETTE.timber));
+  for (const ringX of [wheelX - 0.42, wheelX + 0.42]) {
+    let prevPt = null;
+    for (let i = 0; i <= 14; i++) {
+      const a = spin + i / 14 * Math.PI * 2;
+      const pt = [ringX, wheelY + Math.sin(a) * 2.25, wheelZ + Math.cos(a) * 2.25];
+      if (prevPt) b.beam(prevPt, pt, 0.11, hexColor(PALETTE.woodDark));
+      prevPt = pt;
+    }
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = spin + i * Math.PI / 5;
+    const py = wheelY + Math.sin(a) * 2.25, pz = wheelZ + Math.cos(a) * 2.25;
+    b.box(wheelX, py, pz, 0.48, 0.34, 0.34, hexColor(i % 2 ? PALETTE.wood : '#a97e50'));   // paddles
+    b.beam([wheelX, wheelY, wheelZ], [wheelX, py, pz], 0.075, hexColor(PALETTE.timber));  // spokes
+  }
+  b.beam([wheelX - 1.1, wheelY, wheelZ], [wheelX + 0.7, wheelY, wheelZ], 0.17, hexColor(PALETTE.timber)); // axle
+  b.blob(wheelX, wheelY, wheelZ, 0.34, hexColor(PALETTE.woodDark), 0.9, 0, 1, 1);
+  for (let i = 0; i < 6; i++) {  // foam where paddles churn the sluice
+    const fx = wheelX + Math.sin(t * 2.2 + i * 2.4) * 0.7;
+    b.disc(fx, WATER_Y + 0.09, wheelZ + 1.9 + Math.cos(t * 1.7 + i) * 0.8, 0.55, hexColor('#e8f0ee'), 0.55);
   }
   // sailboat bobbing at the dock
   buildSailboat(b, 82, WATER_Y, 14, 0.5 + Math.sin(t * 0.3) * 0.05, Math.sin(t * 0.9) * 0.14);
@@ -443,15 +493,23 @@ function buildDynamicMesh() {
   }
   // people
   for (const n of NPCS)
-    buildPersonFigure(b, n.x, groundY(n.x, n.z), n.z, n.yaw, n.coat, n.hat, n.phase, n.moving);
-  buildHorseCart(b, cart.x, groundY(cart.x, cart.z) + 0.1, cart.z, cart.yaw, cart.spin);
+    buildPersonFigure(b, n.x, groundY(n.x, n.z), n.z, n.yaw, n.coat, n.hat, n.phase, n.moving, n.style || {});
+  buildHorseCart(b, cart.x, groundY(cart.x, cart.z) + 0.1, cart.z, cart.yaw, cart.spin, player.riding && player.moving);
   if (player.riding) {
     const seatY = groundY(cart.x, cart.z) + 1.55;
     buildPersonFigure(b, cart.x - Math.sin(cart.yaw) * 0.4, seatY, cart.z - Math.cos(cart.yaw) * 0.4,
-                      player.yaw, '#a34d0f', '#e3c878', 0, false);
+                      player.yaw, '#b85a24', '#e8cf8a', 0, false, { scarf: '#546e7a', hair: '#4e3826' });
   } else {
     buildPersonFigure(b, player.x, groundY(player.x, player.z), player.z,
-                      player.yaw, '#a34d0f', '#e3c878', player.phase, player.moving);
+                      player.yaw, '#b85a24', '#e8cf8a', player.phase, player.moving, { scarf: '#546e7a', hair: '#4e3826' });
+  }
+  if (state.night > 0.2) {  // warm lamp glow pools
+    for (const [lx, lz] of [[valley.bridge.x - 14.5, valley.bridge.z - 4.5],
+                            [valley.bridge.x + 14.5, valley.bridge.z + 4.5],
+                            [cart.x + Math.sin(cart.yaw) * 1.7, cart.z + Math.cos(cart.yaw) * 1.7]]) {
+      b.blob(lx, groundY(lx, lz) + 3.1, lz, 1.05, hexColor('#ffca7a'), 0.8, 0.6, 0.07 * state.night, 3);
+      b.disc(lx, groundY(lx, lz) + 0.12, lz, 2.6, hexColor('#e8b96a'), 0.2 * state.night);
+    }
   }
   // lighthouse beam at night: two long translucent wedges sweeping the bay
   if (state.night > 0.25) {
@@ -484,14 +542,48 @@ function buildDynamicMesh() {
     // sun disc by day
     const sx2 = player.x + 260, sy2 = 190, sz2 = player.z - 180;
     b.cylinder(sx2, sy2, sz2, 20, 1, hexColor('#ffdf9e'), 18, 20, 1.1);
+    b.cylinder(sx2, sy2 - 1, sz2, 30, 1, hexColor('#f7e3b0'), 18, 30, 0.55);
   }
-  // drifting clouds: soft flat puffs
+  // drifting clouds: clustered soft puffs with warm-lit tops
   for (let i = 0; i < 9; i++) {
     const cx = ((i * 67 + t * 1.6) % 460) - 230 + player.x * 0.4;
-    const cz = -140 + (i * 41) % 280, cy = 62 + (i % 3) * 9;
-    const cloud = mixColor(hexColor('#ffffff'), hexColor('#3a4050'), state.night * 0.85);
-    b.cone(cx, cy, cz, 13 + (i % 4) * 3.5, 3.2, cloud, 8, 0);
-    b.cone(cx + 9, cy - 0.6, cz + 3, 9, 2.6, cloud, 8, 0);
+    const cz = -140 + (i * 41) % 280, cy = 64 + (i % 3) * 9;
+    const cloud = mixColor(hexColor('#fdfaf2'), hexColor('#3a4050'), state.night * 0.85);
+    const shade = mixColor(hexColor('#d8dde0'), hexColor('#2e3442'), state.night * 0.85);
+    b.blob(cx, cy, cz, 11 + (i % 4) * 2.6, cloud, 0.34, 0, 0.92, i * 2);
+    b.blob(cx + 9.5, cy - 1.1, cz + 3, 7.6, shade, 0.36, 0, 0.9, i * 3);
+    b.blob(cx - 8.5, cy - 0.8, cz - 2, 6.8, cloud, 0.36, 0, 0.9, i * 5);
+    b.blob(cx + 2.5, cy + 2.6, cz - 1, 6.2, cloud, 0.42, 0, 0.94, i * 7);
+  }
+  // chimney smoke: soft puffs rising and drifting east
+  for (const ch of CHIMNEYS) {
+    if (Math.hypot(ch.x - player.x, ch.z - player.z) > 150) continue;
+    for (let i = 0; i < 4; i++) {
+      const life = (t * 0.16 + i / 4 + (ch.x * 0.37 % 1)) % 1;
+      const px = ch.x + life * 5.5 + Math.sin(t * 0.9 + i * 2 + ch.z) * 0.5;
+      const py = ch.y + life * 7.5;
+      const pz = ch.z + life * 1.6;
+      const smokeCol = mixColor(hexColor('#e8e2d4'), hexColor('#565e6e'), state.night * 0.8);
+      b.blob(px, py, pz, 0.42 + life * 1.35, smokeCol, 0.78, 0, 0.2 * (1 - life), i + ch.x);
+    }
+  }
+  // swallows circling the valley, wings flapping
+  if (state.night < 0.6) for (let i = 0; i < 7; i++) {
+    const a = t * 0.14 + i * 0.9;
+    const bx = player.x * 0.5 + Math.cos(a) * (46 + i * 7);
+    const bz = player.z * 0.5 + Math.sin(a) * (38 + i * 6);
+    const by = 34 + Math.sin(t * 0.8 + i * 1.7) * 3.5 + i;
+    const flap = Math.sin(t * 9 + i * 2.1) * 0.55;
+    const heading = a + Math.PI / 2;
+    const fx = Math.cos(heading), fz = Math.sin(heading);
+    const rx = -fz, rz = fx;
+    const bird = hexColor('#3d3630');
+    b.tri([bx + fx * 0.85, by, bz + fz * 0.85],
+          [bx + rx * 1.5, by + flap, bz + rz * 1.5],
+          [bx - fx * 0.55, by, bz - fz * 0.55], bird, 0, 0.92);
+    b.tri([bx + fx * 0.85, by, bz + fz * 0.85],
+          [bx - fx * 0.55, by, bz - fz * 0.55],
+          [bx - rx * 1.5, by + flap, bz - rz * 1.5], bird, 0, 0.92);
   }
   return b;
 }
@@ -507,12 +599,12 @@ function cameraEye() {
   ];
 }
 const DAY = {
-  sky: hexColor('#bcd3d9'), fog: hexColor('#c3d5d2'), sun: [0.55, 0.85, 0.35],
-  sunCol: [0.8, 0.74, 0.6], skyCol: [0.33, 0.39, 0.41], groundCol: [0.22, 0.24, 0.18],
+  sky: hexColor('#c2d8dc'), fog: hexColor('#ccdccf'), sun: [0.55, 0.85, 0.35],
+  sunCol: [0.88, 0.8, 0.63], skyCol: [0.42, 0.48, 0.5], groundCol: [0.3, 0.32, 0.24],
 };
 const NIGHT = {
   sky: hexColor('#1d2433'), fog: hexColor('#232b3a'), sun: [-0.5, 0.75, -0.45],
-  sunCol: [0.22, 0.28, 0.42], skyCol: [0.13, 0.16, 0.24], groundCol: [0.07, 0.08, 0.1],
+  sunCol: [0.3, 0.37, 0.52], skyCol: [0.19, 0.23, 0.32], groundCol: [0.1, 0.11, 0.13],
 };
 let lastTime = performance.now();
 function frame(now) {
@@ -532,7 +624,7 @@ function frame(now) {
     [lerp(DAY.sun[0], NIGHT.sun[0], n), lerp(DAY.sun[1], NIGHT.sun[1], n), lerp(DAY.sun[2], NIGHT.sun[2], n)],
     lerpColor(DAY.sunCol, NIGHT.sunCol, n), lerpColor(DAY.skyCol, NIGHT.skyCol, n),
     lerpColor(DAY.groundCol, NIGHT.groundCol, n), lerpColor(DAY.fog, NIGHT.fog, n),
-    95, 330, n);
+    110, 360, n);
   const eye = cameraEye();
   const target = [player.x, groundY(player.x, player.z) + 2.4, player.z];
   const vp = mat4Multiply(mat4Perspective(0.62, aspect, 0.5, 900), mat4LookAt(eye, target, [0, 1, 0]));
@@ -547,8 +639,8 @@ function stageShot(name) {
   document.getElementById('help').style.display = 'none';
   if (name === 'cover') {
     player.x = -40; player.z = 42; player.yaw = -2.35;
-    cart.x = -44; cart.z = 38; cart.yaw = -2.2;
-    camera.yaw = 0.72; camera.pitch = 0.36; camera.dist = 38;
+    cart.x = -45.5; cart.z = 37; cart.yaw = -1.55;
+    camera.yaw = 0.72; camera.pitch = 0.33; camera.dist = 31;
     state.route = { x: valley.bridge.x, z: valley.bridge.z };
   } else if (name === 'map') {
     player.x = -40; player.z = 42; player.yaw = -2.35;
@@ -566,10 +658,11 @@ function stageShot(name) {
     state.errand = 1; state.herbs = 2;
     HERBS[0].taken = HERBS[1].taken = true;
     const wren = NPCS[2];
-    player.x = wren.x + 3.4; player.z = wren.z + 4.2;
+    wren.x = landmark('camp').x + 1.5; wren.z = landmark('camp').z + 6.5; wren.tx = wren.x; wren.tz = wren.z;
+    player.x = wren.x + 3.2; player.z = wren.z + 3.6;
     player.yaw = Math.atan2(wren.x - player.x, wren.z - player.z);
     wren.yaw = Math.atan2(player.x - wren.x, player.z - wren.z);
-    camera.yaw = player.yaw + Math.PI + 0.55; camera.pitch = 0.3; camera.dist = 17;
+    camera.yaw = player.yaw + Math.PI - 0.35; camera.pitch = 0.34; camera.dist = 15;
     state.dialogue = { name: wren.name, lines: ['Two sprigs already — the damp hollows are generous today. One more, courier, and the tincture is yours.'], i: 0, completes: false };
     showDialogue(); refreshQuestCard();
   }

@@ -107,6 +107,54 @@ class MeshBuilder {
                [x + Math.cos(a2) * rt, y + h, z + Math.sin(a2) * rt], shadeColorArr(color, 1.05), glow);
     }
   }
+  // Square beam between two points — limbs, rails, spokes, branches, braces.
+  beam(a, b, w, color, glow = 0, alpha = 1) {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const l = Math.hypot(...d) || 1; d[0] /= l; d[1] /= l; d[2] /= l;
+    const ref = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let u = [ref[1] * d[2] - ref[2] * d[1], ref[2] * d[0] - ref[0] * d[2], ref[0] * d[1] - ref[1] * d[0]];
+    const ul = Math.hypot(...u) || 1; u = u.map((n) => n / ul);
+    const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+    const corner = (p, su, sv) => [p[0] + (u[0] * su + v[0] * sv) * w,
+                                   p[1] + (u[1] * su + v[1] * sv) * w,
+                                   p[2] + (u[2] * su + v[2] * sv) * w];
+    const A = [corner(a,1,1), corner(a,-1,1), corner(a,-1,-1), corner(a,1,-1)];
+    const B = [corner(b,1,1), corner(b,-1,1), corner(b,-1,-1), corner(b,1,-1)];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      this.quad(A[i], A[j], B[j], B[i], shadeColorArr(color, 0.88 + i * 0.06), glow, alpha);
+    }
+    this.quad(B[0], B[1], B[2], B[3], shadeColorArr(color, 1.02), glow, alpha);
+  }
+  // Squashed low-poly sphere — tree canopies, heads, sacks, clouds, rocks.
+  blob(x, y, z, r, color, squash = 0.82, glow = 0, alpha = 1, seed = 0) {
+    const rings = 5, segs = 8;
+    const pt = (ri, si) => {
+      const phi = (ri / rings) * Math.PI;
+      const th = (si / segs) * Math.PI * 2 + seed;
+      const wob = 1 + Math.sin(seed * 7 + ri * 3.1 + si * 1.7) * 0.07;
+      return [x + Math.sin(phi) * Math.cos(th) * r * wob,
+              y + Math.cos(phi) * r * squash,
+              z + Math.sin(phi) * Math.sin(th) * r * wob];
+    };
+    for (let ri = 0; ri < rings; ri++) for (let si = 0; si < segs; si++) {
+      const tone = 0.82 + (ri / rings) * 0.3 + ((si * 29 + ri * 13) % 5) * 0.03;
+      const col = shadeColorArr(color, tone);
+      if (ri === 0) this.tri(pt(0, si), pt(1, si + 1), pt(1, si), col, glow, alpha);
+      else if (ri === rings - 1) this.tri(pt(ri, si), pt(ri + 1, si), pt(ri, si + 1), col, glow, alpha);
+      else this.quad(pt(ri, si), pt(ri, si + 1), pt(ri + 1, si + 1), pt(ri + 1, si), col, glow, alpha);
+    }
+  }
+  // Flat ground disc — soft blob shadows and worn-earth patches.
+  disc(x, y, z, r, color, alpha = 1, squashZ = 1) {
+    const segs = 12;
+    for (let i = 0; i < segs; i++) {
+      const a1 = i / segs * Math.PI * 2, a2 = (i + 1) / segs * Math.PI * 2;
+      this.tri([x, y, z],
+               [x + Math.cos(a2) * r, y, z + Math.sin(a2) * r * squashZ],
+               [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r * squashZ], color, 0, alpha);
+    }
+  }
   build(gl) {
     const make = (arr) => {
       const buf = gl.createBuffer();
@@ -145,10 +193,11 @@ class ValleyRenderer {
       uniform vec3 uFogCol; uniform float uFogNear; uniform float uFogFar; uniform float uNight;
       void main() {
         vec3 n = normalize(vNor);
-        float diff = max(dot(n, normalize(uSunDir)), 0.0);
+        float diff = pow(clamp(dot(n, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0), 1.6);  // wrap light: soft shadow sides
         vec3 hemi = mix(uGroundCol, uSkyCol, n.y * 0.5 + 0.5);
         vec3 col = vCol * (hemi + uSunCol * diff);
         col += vec3(1.0, 0.72, 0.38) * vGlow * (0.16 + uNight * 0.75);
+        col = pow(col * 1.12, vec3(0.94));   // gentle warm lift, no blown highlights
         float fog = smoothstep(uFogNear, uFogFar, vDepth);
         col = mix(col, uFogCol, fog);
         gl_FragColor = vec4(col, vAlpha);
