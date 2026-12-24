@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amber Vale 3D — a small open-world errand game</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="hud">
+  <div id="title-card">
+    <div class="game-title">Amber Vale</div>
+    <div class="game-sub">courier of the valley · 3D</div>
+  </div>
+
+  <div id="quest-card">
+    <div class="quest-head"><span id="quest-step">Errand 1 of 5</span><span id="coins">◉ 0</span></div>
+    <div id="quest-title">A parcel for the mill</div>
+    <div id="quest-body">Take Marta's parcel to the Old Water Mill.</div>
+    <div id="quest-dist">◆ 128 m · north-west</div>
+    <div id="shards">amber shards 0 / 12</div>
+  </div>
+
+  <div id="top-right">
+    <canvas id="minimap" width="168" height="128"></canvas>
+    <button id="daynight" title="Toggle day / night (N)">☀ Day</button>
+  </div>
+
+  <div id="place-banner"></div>
+  <div id="prompt"></div>
+
+  <div id="dialogue" class="hidden">
+    <div id="dialogue-name">Marta</div>
+    <div id="dialogue-text"></div>
+    <div class="dialogue-hint">E / click to continue</div>
+  </div>
+
+  <div id="help">
+    <b>WASD</b> move · <b>drag</b> look · <b>wheel</b> zoom · <b>Shift</b> run ·
+    <b>E</b> talk / ride cart · <b>M</b> map · <b>N</b> day–night · click ground to set a route
+  </div>
+
+  <div id="map-overlay" class="hidden">
+    <div id="map-frame">
+      <div class="map-title">Amber Vale — courier's map</div>
+      <canvas id="bigmap" width="880" height="560"></canvas>
+      <div class="map-foot">dashed line: your route · ◆ errand · ✦ amber shard · M or click to close</div>
+    </div>
+  </div>
+</div>
+
+<script src="src/gl-engine.js"></script>
+<script src="src/valley-world.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
