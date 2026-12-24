@@ -69,7 +69,15 @@ function terrainHeight(x, z) {
   if (x < 118) h -= Math.max(0, 1 - rd / 11) * 4.6;
   for (const lm of LANDMARKS) {                            // level pads at landmarks
     const d = Math.hypot(x - lm.x, z - lm.z);
-    if (d < 17) { const t = 1 - d / 17; h = h * (1 - t * 0.82) + padHeight(lm) * t * 0.82; }
+    if (lm.id === 'falls' || lm.id === 'dock') {           // cliff and shoreline keep their slope
+      if (d < 17) { const t = 1 - d / 17; h = h * (1 - t * 0.82) + padHeight(lm) * t * 0.82; }
+    } else if (d < 19) {
+      // Fully level inside r=9 so tents and houses sit on flat ground,
+      // smoothstepped out to the wild terrain by r=19 (no plateau cliff).
+      let k = Math.max(0, Math.min(1, (19 - d) / 10));
+      k = k * k * (3 - 2 * k);
+      h = h * (1 - k) + padHeight(lm) * k;
+    }
   }
   const road = distToRoad(x, z);
   if (road < 4.5 && rd > 9) h += (2.6 - h) * (1 - road / 4.5) * 0.45;
@@ -80,6 +88,47 @@ function padHeight(lm) {
            lighthouse: 4.2, farm: 3.4, dock: 1.6, falls: 6.5, camp: 3.2 }[lm.id] || 3;
 }
 const groundY = (x, z) => Math.max(terrainHeight(x, z), WATER_Y - 0.4);
+
+/* Terrain height range under a rotated rectangular footprint. Structures
+   ground themselves on the HIGHEST point of their footprint (so no slope
+   pokes through a wall) and skirt down to the lowest (so nothing floats). */
+function footprintHeights(x, z, hx, hz, yaw = 0) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  let lo = 1e9, hi = -1e9;
+  const nx = Math.max(2, Math.ceil(hx / 0.45)), nz = Math.max(2, Math.ceil(hz / 0.45));
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+    const lx = -hx + 2 * hx * i / nx, lz = -hz + 2 * hz * j / nz;
+    const h = terrainHeight(x + lx * c + lz * s, z - lx * s + lz * c);
+    if (h < lo) lo = h;
+    if (h > hi) hi = h;
+  }
+  return { lo, hi };
+}
+const groundedY = (x, z, hx, hz, yaw = 0) => footprintHeights(x, z, hx, hz, yaw).hi;
+/* Earth/stone skirt filling from below the lowest footprint point up to
+   topY — the visible foundation that meets a slope on every side. */
+function buildGroundSkirt(b, x, z, hx, hz, yaw, topY, color) {
+  const { lo } = footprintHeights(x, z, hx, hz, yaw);
+  const bot = lo - 0.55;
+  b.box(x, (topY + bot) / 2, z, hx, (topY - bot) / 2, hz, color, yaw);
+}
+/* Worn-earth patch that drapes over the terrain instead of a flat disc
+   the slope can poke through. */
+function buildGroundPatch(b, x, z, r, color, squashZ = 0.9) {
+  const rings = [0.45, 0.75, 1], segs = 14;
+  const pt = (rr, i) => {
+    const a = i / segs * Math.PI * 2;
+    const px = x + Math.cos(a) * r * rr, pz = z + Math.sin(a) * r * rr * squashZ;
+    return [px, terrainHeight(px, pz) + 0.07, pz];
+  };
+  const centre = [x, terrainHeight(x, z) + 0.07, z];
+  for (let i = 0; i < segs; i++)
+    b.tri(centre, pt(rings[0], i + 1), pt(rings[0], i), color);
+  for (let k = 0; k < rings.length - 1; k++)
+    for (let i = 0; i < segs; i++)
+      b.quad(pt(rings[k], i), pt(rings[k], i + 1), pt(rings[k + 1], i + 1), pt(rings[k + 1], i),
+             shadeColorArr(color, 1 - k * 0.05));
+}
 
 /* Terrain colours: meadow patches, dry grass, sand, rock, snow on the rim.
    Large soft noise patches instead of per-cell checker jitter. */
@@ -143,14 +192,14 @@ const C = (hex) => hexColor(hex);
 /* A cottage: stone skirt, timber frame, framed windows with shutters and
    flower boxes, plank door with lantern, capped chimney, roof ridge. */
 function buildHouse(b, x, z, yaw, w, d, wallH, wall, roof, variant = 0) {
-  const y = groundY(x, z) - 0.15;
+  const y = groundedY(x, z, w / 2 + 0.3, d / 2 + 0.3, yaw) - 0.1;
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const L = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
   const boxAt = (lx, ly, lz, hx, hy, hz, col, glow = 0) => {
     const p = L(lx, ly, lz); b.box(p[0], p[1], p[2], hx, hy, hz, col, yaw, glow);
   };
-  b.disc(x, y + 0.22, z, Math.max(w, d) * 0.78, shadeColor('#4d6b38', 0.92), 1, 0.85); // worn earth
-  boxAt(0, 0.32, 0, w / 2 + 0.22, 0.34, d / 2 + 0.22, C(PALETTE.stone));               // stone skirt
+  buildGroundPatch(b, x, z, Math.max(w, d) * 0.8, shadeColor('#4d6b38', 0.92), 0.85);
+  buildGroundSkirt(b, x, z, w / 2 + 0.24, d / 2 + 0.24, yaw, y + 0.66, C(PALETTE.stone)); // foundation to slope
   boxAt(0, wallH / 2 + 0.3, 0, w / 2, wallH / 2, d / 2, C(wall));
   const topY = wallH + 0.3;
   // timber frame: corner posts, wall plates, diagonal braces
@@ -215,10 +264,10 @@ function buildHouse(b, x, z, yaw, w, d, wallH, wall, roof, variant = 0) {
   b.cylinder(pot[0], pot[1] - 0.25, pot[2], 0.2, 0.5, C('#a85f43'), 7, 0.26);
   CHIMNEYS.push({ x: pot[0], y: pot[1] + 0.3, z: pot[2] });
   // barrels and crates by the wall
-  const bp = L(-w / 2 - 0.75, 0.55, d / 4);
-  buildBarrel(b, bp[0], bp[1] - 0.55, bp[2]);
-  const cp = L(w / 2 + 0.8, 0.45, -d / 5);
-  buildCrate(b, cp[0], cp[1] - 0.45, cp[2], yaw + 0.4);
+  const bp = L(-w / 2 - 0.75, 0, d / 4);
+  buildBarrel(b, bp[0], groundY(bp[0], bp[2]) - 0.04, bp[2]);
+  const cp = L(w / 2 + 0.8, 0, -d / 5);
+  buildCrate(b, cp[0], groundY(cp[0], cp[2]) - 0.04, cp[2], yaw + 0.4);
   addCollider(x, z, Math.max(w, d) * 0.62);
 }
 function buildBarrel(b, x, y, z) {
@@ -253,7 +302,7 @@ function buildFence(b, x1, z1, x2, z2) {
    occasional autumn colour, all on tapered trunks with branch stubs. */
 function buildTree(b, x, z, s, pine) {
   const y = groundY(x, z) - 0.2;
-  b.disc(x, y + 0.24, z, 1.5 * s, shadeColor('#4d6b38', 0.9), 1, 0.9);
+  buildGroundPatch(b, x, z, 1.5 * s, shadeColor('#4d6b38', 0.9), 0.9);
   b.cylinder(x, y, z, 0.3 * s, 1.7 * s, C(PALETTE.trunk), 7, 0.17 * s);
   const seed = rng() * 10;
   if (pine) {
@@ -281,13 +330,13 @@ function buildTree(b, x, z, s, pine) {
   addCollider(x, z, 0.55 * s);
 }
 function buildLampPost(b, x, z) {
-  const y = groundY(x, z);
+  const y = groundY(x, z) - 0.3;
   b.cylinder(x, y, z, 0.16, 0.5, C(PALETTE.stoneDark), 7, 0.12);
   b.cylinder(x, y + 0.4, z, 0.075, 2.9, C('#4a4038'), 6);
   b.beam([x, y + 3.25, z], [x + 0.55, y + 3.45, z], 0.05, C('#4a4038'));
   b.box(x + 0.62, y + 3.12, z, 0.24, 0.3, 0.24, C('#ffca7a'), 0, 1.4);
   b.cone(x + 0.62, y + 3.42, z, 0.4, 0.34, C('#4a4038'), 4);
-  b.disc(x + 0.62, y + 0.26, z, 1.15, shadeColor('#6d7a45', 1.02), 1, 0.9);
+  buildGroundPatch(b, x + 0.62, z, 1.15, shadeColor('#6d7a45', 1.02), 0.9);
 }
 
 function buildVillage(b) {
@@ -303,7 +352,7 @@ function buildVillage(b) {
   for (const [dx, dz] of spots) {
     for (let t = 0.18; t < 0.92; t += 0.16) {
       const x = v.x + dx * t + Math.sin(t * 9 + dx) * 0.5, z = v.z + dz * t;
-      b.disc(x, groundY(x, z) + 0.24, z, 0.62, shadeColor('#a99a80', 0.98), 1, 0.78);
+      buildGroundPatch(b, x, z, 0.62, shadeColor('#a99a80', 0.98), 0.78);
     }
   }
   // cottage gardens: fenced plots with crop rows and a scarecrow-free calm
@@ -322,8 +371,8 @@ function buildVillage(b) {
   }
   // well with crank, bucket and roof; maypole with ribbons on the green
   const wy = groundY(v.x, v.z);
-  b.disc(v.x, wy + 0.22, v.z, 2.6, shadeColor('#9c8a68', 0.96), 1, 0.9);
-  b.cylinder(v.x, wy, v.z, 1.2, 0.95, C(PALETTE.stone), 10, 1.1);
+  buildGroundPatch(b, v.x, v.z, 2.6, shadeColor('#9c8a68', 0.96), 0.9);
+  b.cylinder(v.x, wy - 0.4, v.z, 1.2, 1.35, C(PALETTE.stone), 10, 1.1);
   b.cylinder(v.x, wy + 0.8, v.z, 1.02, 0.18, C(PALETTE.stoneDark), 10, 1.02);
   b.cylinder(v.x, wy + 0.62, v.z, 0.92, 0.12, C('#5d8b96'), 10, 0.92);
   for (const sx of [-1.25, 1.25]) b.box(v.x + sx, wy + 1.45, v.z, 0.13, 1.45, 0.13, C(PALETTE.timber));
@@ -343,8 +392,10 @@ function buildVillage(b) {
   }
   // market stall: striped awning, crates of produce, sacks
   const mx = v.x - 7, mz = v.z + 6, my = groundY(mx, mz);
-  for (const [dx, dz] of [[-2, -1.2], [2, -1.2], [-2, 1.2], [2, 1.2]])
-    b.box(mx + dx, my + 1.25, mz + dz, 0.1, 1.25, 0.1, C(PALETTE.timber));
+  for (const [dx, dz] of [[-2, -1.2], [2, -1.2], [-2, 1.2], [2, 1.2]]) {
+    const py = groundY(mx + dx, mz + dz);
+    b.box(mx + dx, (py + my + 2.5) / 2 - 0.2, mz + dz, 0.1, (my + 2.5 - py) / 2 + 0.2, 0.1, C(PALETTE.timber));
+  }
   b.box(mx, my + 1.05, mz, 2.2, 0.14, 1.4, C(PALETTE.wood));
   for (let i = 0; i < 6; i++)
     b.box(mx - 2.3 + i * 0.92, my + 2.85 - Math.abs(i - 2.5) * 0.07, mz, 0.48, 0.07, 1.85,
@@ -374,8 +425,8 @@ function buildVillage(b) {
   buildTree(b, v.x + 18, v.z - 12, 1.1, false);
 }
 function buildMill(b) {
-  const m = landmark('mill'), y = groundY(m.x, m.z) - 0.2;
-  b.disc(m.x, y + 0.42, m.z, 5.2, shadeColor('#9c8a68', 0.95), 1, 0.9);
+  const m = landmark('mill'), y = groundedY(m.x, m.z, 3.4, 3.4) - 0.55;
+  buildGroundPatch(b, m.x, m.z, 5.2, shadeColor('#9c8a68', 0.95), 0.9);
   b.cylinder(m.x, y, m.z, 3.3, 1.4, C(PALETTE.stone), 12, 3.15);            // stone base
   b.cylinder(m.x, y + 1.4, m.z, 3.1, 6.1, C(PALETTE.plaster2), 12, 2.45);   // tapered tower
   for (const bandY of [3.2, 5.6])                                          // timber bands
@@ -400,7 +451,7 @@ function buildMill(b) {
   addCollider(m.x, m.z, 3.7);
 }
 function buildLighthouse(b) {
-  const l = landmark('lighthouse'), y = groundY(l.x, l.z) - 0.3;
+  const l = landmark('lighthouse'), y = groundedY(l.x, l.z, 3.2, 3.2) - 0.55;
   for (let i = 0; i < 7; i++) {                                             // rock base
     const a = i / 7 * Math.PI * 2;
     b.blob(l.x + Math.cos(a) * 3.1, y + 0.5, l.z + Math.sin(a) * 3.1, 1.25,
@@ -440,8 +491,8 @@ function buildLighthouse(b) {
   return { x: l.x, y: galY + 1.3, z: l.z };
 }
 function buildTower(b) {
-  const t = landmark('tower'), y = groundY(t.x, t.z) - 0.2;
-  b.disc(t.x, y + 0.42, t.z, 5.4, shadeColor('#8a9a5e', 0.94), 1, 0.9);
+  const t = landmark('tower'), y = groundedY(t.x, t.z, 3.8, 3.8) - 0.55;
+  buildGroundPatch(b, t.x, t.z, 5.4, shadeColor('#8a9a5e', 0.94), 0.9);
   b.cylinder(t.x, y, t.z, 3.7, 1.6, C(PALETTE.stoneDark), 12, 3.45);
   b.cylinder(t.x, y + 1.6, t.z, 3.4, 9.4, C(PALETTE.stone), 12, 2.9);
   for (const bandY of [4.4, 7.8])
@@ -471,7 +522,7 @@ function buildTower(b) {
 }
 function buildShrineAndStones(b) {
   const s = landmark('shrine'), y = groundY(s.x, s.z);
-  b.disc(s.x, y + 0.2, s.z, 6.4, shadeColor('#7d9159', 0.95), 1, 0.9);
+  buildGroundPatch(b, s.x, s.z, 6.4, shadeColor('#7d9159', 0.95), 0.9);
   for (let i = 0; i < 3; i++)  // stone steps up to the shrine
     b.box(s.x, y + 0.12 + i * 0.16, s.z + 5.4 - i * 0.85, 2.1 - i * 0.35, 0.14, 0.5, C(PALETTE.stone));
   for (const [dx, dz] of [[-3,-3],[3,-3],[-3,3],[3,3]]) {
@@ -495,14 +546,14 @@ function buildShrineAndStones(b) {
     b.cone(lx, ly + 1.82, lz, 0.62, 0.45, C(PALETTE.stoneDark), 4);
   }
   const st = landmark('stones');
-  b.disc(st.x, groundY(st.x, st.z) + 0.2, st.z, 9.5, shadeColor('#7d9159', 0.93), 1, 0.92);
+  buildGroundPatch(b, st.x, st.z, 9.5, shadeColor('#7d9159', 0.93), 0.92);
   const stoneTops = [];
   for (let i = 0; i < 7; i++) {
     const a = i / 7 * Math.PI * 2, x = st.x + Math.cos(a) * 7, z = st.z + Math.sin(a) * 7;
     const gy = groundY(x, z), hh = 2.1 + (i % 3) * 0.55;
-    b.box(x, gy + hh, z, 0.95, hh, 0.62, shadeColor(PALETTE.stone, 0.92 + (i % 3) * 0.07), a + 0.4);
-    b.blob(x + 0.4, gy + hh * 2 - 0.15, z, 0.55, C('#7d9a58'), 0.4, 0, 1, i);        // mossy top
-    stoneTops.push([x, gy + hh * 2, z]);
+    b.box(x, gy + hh - 0.45, z, 0.95, hh, 0.62, shadeColor(PALETTE.stone, 0.92 + (i % 3) * 0.07), a + 0.4);
+    b.blob(x + 0.4, gy + hh * 2 - 0.6, z, 0.55, C('#7d9a58'), 0.4, 0, 1, i);        // mossy top
+    stoneTops.push([x, gy + hh * 2 - 0.45, z]);
     addCollider(x, z, 1.25);
   }
   for (const [i, j] of [[0, 1], [3, 4]])  // lintels resting across pairs
@@ -513,8 +564,8 @@ function buildShrineAndStones(b) {
 function buildFarm(b) {
   const f = landmark('farm');
   buildHouse(b, f.x - 4, f.z - 3, 0.25, 6, 4.6, 3.2, PALETTE.plaster, PALETTE.roofRed, 1);
-  const y = groundY(f.x + 7, f.z + 3) - 0.15;                       // barn
-  b.box(f.x + 7, y + 0.3, f.z + 3, 3.85, 0.32, 2.95, C(PALETTE.stone), -0.3);
+  const y = groundedY(f.x + 7, f.z + 3, 3.9, 3.0, -0.3) - 0.1;      // barn
+  buildGroundSkirt(b, f.x + 7, f.z + 3, 3.85, 2.95, -0.3, y + 0.62, C(PALETTE.stone));
   b.box(f.x + 7, y + 2.35, f.z + 3, 3.6, 2.1, 2.7, C('#9c5540'), -0.3);
   for (let i = -3; i <= 3; i++) {                                   // barn plank seams
     const a = -0.3, lx = i * 1.0;
@@ -527,7 +578,7 @@ function buildFarm(b) {
   b.beam([bd[0] - 1.1, y + 0.6, bd[1] + 0.12], [bd[0] + 1.1, y + 3.3, bd[1] - 0.12], 0.09, C(PALETTE.timber));
   b.beam([bd[0] - 1.1, y + 3.3, bd[1] + 0.12], [bd[0] + 1.1, y + 0.6, bd[1] - 0.12], 0.09, C(PALETTE.timber));
   addCollider(f.x + 7, f.z + 3, 4.2);
-  const sy = groundY(f.x + 13, f.z - 2);                            // silo with bands + ladder
+  const sy = groundedY(f.x + 13, f.z - 2, 1.8, 1.8) - 0.5;          // silo with bands + ladder
   b.cylinder(f.x + 13, sy, f.z - 2, 1.7, 7.5, C('#c8bfae'), 12, 1.7);
   for (const by of [1.8, 3.6, 5.4]) b.cylinder(f.x + 13, sy + by, f.z - 2, 1.76, 0.16, C('#8a7f72'), 12, 1.76);
   b.cone(f.x + 13, sy + 7.5, f.z - 2, 1.98, 1.75, C(PALETTE.roofSlate), 12);
@@ -541,8 +592,8 @@ function buildFarm(b) {
   buildFence(b, f.x + 9, f.z + 9, f.x + 9, f.z + 15);
   for (let i = 0; i < 9; i++) {
     const x = f.x - 13 + rng() * 20, z = f.z + 11 + rng() * 8, gy = groundY(x, z);
-    b.cylinder(x, gy + 0.72, z, 0.78, 1.05, C('#d3af62'), 10, 0.78);
-    b.cylinder(x, gy + 1.18, z, 0.8, 0.1, C('#b8944e'), 10, 0.8);
+    b.cylinder(x, gy - 0.06, z, 0.78, 1.05, C('#d3af62'), 10, 0.78);
+    b.cylinder(x, gy + 0.42, z, 0.8, 0.1, C('#b8944e'), 10, 0.8);
   }
   b.box(f.x - 8, groundY(f.x - 8, f.z + 13) + 0.45, f.z + 13, 1.5, 0.4, 0.55, C(PALETTE.woodDark));
   b.box(f.x - 8, groundY(f.x - 8, f.z + 13) + 0.82, f.z + 13, 1.35, 0.08, 0.42, C('#5d8b96'));
@@ -606,47 +657,89 @@ function buildDockAndBridge(b) {
   buildLampPost(b, bx - 14.5, bz - 4.5); buildLampPost(b, bx + 14.5, bz + 4.5);
   return { x: bx, z: bz };
 }
+/* A canvas tent that cannot clip the slope: it stands on an earth
+   platform skirted down to the lowest footprint point, its floor at the
+   highest, with low side walls, a pitched fly, end poles planted in the
+   actual terrain and guy ropes to pegs. */
+function buildTent(b, x, z, yaw, col) {
+  const hx = 2.35, hz = 2.0;
+  const baseY = groundedY(x, z, hx + 0.25, hz + 0.25, yaw) + 0.04;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const L = (lx, ly, lz) => [x + lx * c + lz * s, baseY + ly, z - lx * s + lz * c];
+  const boxAt = (lx, ly, lz, bx, by, bz, color) => {
+    const q = L(lx, ly, lz); b.box(q[0], q[1], q[2], bx, by, bz, color, yaw);
+  };
+  buildGroundSkirt(b, x, z, hx + 0.28, hz + 0.28, yaw, baseY + 0.02, shadeColor('#8a7a56', 0.95));
+  boxAt(0, 0.07, 0, hx + 0.1, 0.07, hz + 0.1, shadeColor(col, 0.72));            // groundsheet
+  for (const sz of [-1, 1])                                                      // low side walls
+    boxAt(0, 0.38, sz * (hz - 0.06), hx - 0.05, 0.32, 0.07, shadeColor(col, 0.88));
+  boxAt(-hx + 0.06, 0.95, 0, 0.07, 0.9, hz - 0.35, shadeColor(col, 0.8));        // back wall
+  b.roof(x, baseY + 0.62, z, hx + 0.18, 1.72, hz + 0.18, C(col), yaw);           // pitched fly
+  b.beam(L(-hx - 0.35, 2.38, 0), L(hx + 0.35, 2.38, 0), 0.055, C(PALETTE.timber)); // ridge pole
+  for (const sx of [-1, 1]) {                                                    // end poles into terrain
+    const q = L(sx * (hx + 0.28), 0, 0);
+    const gy = groundY(q[0], q[2]);
+    b.beam([q[0], gy - 0.25, q[2]], L(sx * (hx + 0.28), 2.42, 0), 0.06, C(PALETTE.timber));
+  }
+  // front mouth: dark opening, rolled flap, two door ties
+  boxAt(hx - 0.02, 0.82, 0, 0.09, 0.8, 0.66, C('#40382e'));
+  const flap = L(hx + 0.12, 1.5, -0.78);
+  b.tri(L(hx + 0.05, 1.72, -0.68), L(hx + 0.05, 0.25, -1.5), flap, shadeColor(col, 0.94));
+  b.tri(L(hx + 0.05, 1.72, 0.68), flap, L(hx + 0.05, 0.25, 1.5), shadeColor(col, 0.9));
+  // guy ropes from fly corners to pegs planted in the slope
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const peg = L(sx * (hx + 1.15), 0, sz * (hz + 0.95));
+    const gy = groundY(peg[0], peg[2]);
+    b.beam(L(sx * hx, 0.78, sz * hz), [peg[0], gy + 0.22, peg[2]], 0.028, C('#a98f68'));
+    b.box(peg[0], gy + 0.1, peg[2], 0.07, 0.22, 0.07, C(PALETTE.woodDark), yaw);
+  }
+  addCollider(x, z, 2.3);
+}
 function buildCampAndFalls(b) {
   const c = landmark('camp');
-  b.disc(c.x, groundY(c.x, c.z) + 0.2, c.z, 7.6, shadeColor('#8a9a5e', 0.95), 1, 0.9);
-  for (const [dx, dz, col, yaw] of [[-3.4, 0, '#d9c49a', 0.6], [3.8, 2, '#cbb27e', -0.8], [0, -5.4, '#b5c49a', 2.4]]) {
-    const x = c.x + dx, z = c.z + dz, y = groundY(x, z);
-    b.roof(x, y + 0.05, z, 2.35, 2.15, 2.0, C(col), yaw);
-    const fx = x + Math.sin(yaw) * 1.9, fz = z + Math.cos(yaw) * 1.9;   // dark tent mouth
-    b.box(fx, y + 0.75, fz, 0.62, 0.75, 0.12, C('#4a4038'), yaw);
-    b.beam([x - Math.cos(yaw) * 2.2, y + 2.2, z + Math.sin(yaw) * 2.2],
-           [x + Math.cos(yaw) * 2.2, y + 2.2, z - Math.sin(yaw) * 2.2], 0.06, C(PALETTE.timber));
-    addCollider(x, z, 2.1);
-  }
-  const cy = groundY(c.x, c.z);
+  buildGroundPatch(b, c.x, c.z, 7.6, shadeColor('#8a9a5e', 0.95), 0.9);
+  for (const [dx, dz, col, yaw] of [[-3.4, 0, '#d9c49a', 0.6], [3.8, 2, '#cbb27e', -0.8], [0, -5.4, '#b5c49a', 2.4]])
+    buildTent(b, c.x + dx, c.z + dz, yaw, col);
+  const cy = groundY(c.x + 0.5, c.z + 3.6);
+  buildGroundPatch(b, c.x + 0.5, c.z + 3.6, 1.7, shadeColor('#7a6a4e', 0.95), 0.92);
   for (let i = 0; i < 8; i++) {                                     // campfire stone ring + logs
     const a = i / 8 * Math.PI * 2;
-    b.blob(c.x + 0.5 + Math.cos(a) * 0.95, cy + 0.28, c.z + 3.6 + Math.sin(a) * 0.95,
+    const sx = c.x + 0.5 + Math.cos(a) * 0.95, sz = c.z + 3.6 + Math.sin(a) * 0.95;
+    b.blob(sx, groundY(sx, sz) + 0.16, sz,
            0.3, shadeColor(PALETTE.stone, 0.9 + (i % 3) * 0.08), 0.75, 0, 1, i);
   }
   for (let i = 0; i < 4; i++) {
     const a = i * 1.7;
-    b.beam([c.x + 0.5 - Math.cos(a) * 0.55, cy + 0.22, c.z + 3.6 - Math.sin(a) * 0.55],
-           [c.x + 0.5 + Math.cos(a) * 0.55, cy + 0.42, c.z + 3.6 + Math.sin(a) * 0.55], 0.11, C(PALETTE.woodDark));
+    b.beam([c.x + 0.5 - Math.cos(a) * 0.55, cy + 0.16, c.z + 3.6 - Math.sin(a) * 0.55],
+           [c.x + 0.5 + Math.cos(a) * 0.55, cy + 0.36, c.z + 3.6 + Math.sin(a) * 0.55], 0.11, C(PALETTE.woodDark));
   }
   b.cone(c.x + 0.5, cy + 0.4, c.z + 3.6, 0.55, 1.15, C('#e08a3c'), 6, 1.6);
   b.cone(c.x + 0.5, cy + 0.55, c.z + 3.6, 0.34, 0.85, C('#f5c04e'), 6, 1.8);
-  for (const [dx, dz, yaw] of [[-1.8, 4.6, 0.4], [2.8, 4.4, -0.5]]) {  // log benches
+  for (const [dx, dz, yaw] of [[-1.8, 4.6, 0.4], [2.8, 4.4, -0.5]]) {  // log benches on stump legs
     const x = c.x + dx, z = c.z + dz;
-    b.beam([x - Math.cos(yaw) * 1.2, groundY(x, z) + 0.42, z + Math.sin(yaw) * 1.2],
-           [x + Math.cos(yaw) * 1.2, groundY(x, z) + 0.42, z - Math.sin(yaw) * 1.2], 0.3, C(PALETTE.trunk));
+    const ends = [-1, 1].map((sgn) => {
+      const ex = x + sgn * Math.cos(yaw) * 1.2, ez = z - sgn * Math.sin(yaw) * 1.2;
+      return [ex, groundY(ex, ez), ez];
+    });
+    const seatY = Math.max(ends[0][1], ends[1][1]) + 0.48;
+    b.beam([ends[0][0], seatY, ends[0][2]], [ends[1][0], seatY, ends[1][2]], 0.3, C(PALETTE.trunk));
+    for (const [ex, ey, ez] of ends)
+      b.cylinder(ex, ey - 0.2, ez, 0.3, seatY - ey + 0.05, C(PALETTE.woodDark), 8);
   }
   // herb drying rack with hanging bundles
-  const rx = c.x - 5.6, rz = c.z + 3.4, ry = groundY(rx, rz);
-  for (const sx of [-1.5, 1.5]) b.box(rx + sx, ry + 1.05, rz, 0.09, 1.05, 0.09, C(PALETTE.timber));
+  const rx = c.x - 5.6, rz = c.z + 3.4, ry = groundedY(rx, rz, 1.6, 0.3);
+  for (const sx of [-1.5, 1.5]) {
+    const py = groundY(rx + sx, rz);
+    b.box(rx + sx, (py + ry + 2.1) / 2 - 0.15, rz, 0.09, (ry + 2.1 - py) / 2 + 0.15, 0.09, C(PALETTE.timber));
+  }
   b.beam([rx - 1.7, ry + 2.05, rz], [rx + 1.7, ry + 2.05, rz], 0.06, C(PALETTE.timber));
   for (let i = 0; i < 5; i++) {
     const hx = rx - 1.25 + i * 0.62;
     b.cone(hx, ry + 1.15, rz, 0.3, 0.85, C(i % 2 ? '#7d9a58' : '#9db38a'), 6);
     b.blob(hx, ry + 1.12, rz, 0.17, C('#c9a8c8'), 0.85, 0, 1, i);
   }
-  buildCrate(b, c.x + 5.2, groundY(c.x + 5.2, c.z - 2.4), c.z - 2.4, 0.5, 0.85);
-  buildBarrel(b, c.x - 5.4, groundY(c.x - 5.4, c.z - 2.8), c.z - 2.8);
+  buildCrate(b, c.x + 5.2, groundY(c.x + 5.2, c.z - 2.4) - 0.05, c.z - 2.4, 0.5, 0.85);
+  buildBarrel(b, c.x - 5.4, groundY(c.x - 5.4, c.z - 2.8) - 0.05, c.z - 2.8);
   const f = landmark('falls');
   for (let i = 0; i < 6; i++) {                                     // stratified cliff rocks
     const x = f.x - 4 - i * 2.3, z = f.z + (i % 2) * 3.4 - 1.7;
