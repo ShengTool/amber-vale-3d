@@ -45,7 +45,7 @@ function mixColor(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[
    speckle per material, so flat low-poly faces read as wood, stone, tile… */
 const MAT = { PLAIN: 0, WOOD: 1, STONE: 2, TILE: 3, THATCH: 4, PLASTER: 5,
               DIRT: 6, GROUND: 7, FOLIAGE: 8, WATER: 9, CLOTH: 10, LEATHER: 11,
-              METAL: 12, ROCK: 13, SAND: 14, SNOW: 15, BARK: 16, GLASS: 17, HAIR: 18 };
+              METAL: 12, ROCK: 13, SAND: 14, SNOW: 15, BARK: 16, GLASS: 17, HAIR: 18, CANVAS: 19 };
 
 class MeshBuilder {
   constructor() { this.pos = []; this.nor = []; this.col = []; this.glow = []; this.alpha = [];
@@ -64,14 +64,14 @@ class MeshBuilder {
   }
   quad(a, b, c, d, color, glow = 0, alpha = 1) { this.tri(a, b, c, color, glow, alpha); this.tri(a, c, d, color, glow, alpha); }
   // Triangle with a colour per vertex — smooth terrain/path blending.
-  triC(a, b, c, ca, cb, cc) {
+  triC(a, b, c, ca, cb, cc, glow = 0) {
     const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
     const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
     let nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
     const l = Math.hypot(nx,ny,nz)||1; nx/=l; ny/=l; nz/=l;
     [[a,ca],[b,cb],[c,cc]].forEach(([p,col])=>{
       this.pos.push(p[0],p[1],p[2]); this.nor.push(nx,ny,nz);
-      this.col.push(col[0],col[1],col[2]); this.glow.push(0); this.alpha.push(1);
+      this.col.push(col[0],col[1],col[2]); this.glow.push(glow); this.alpha.push(1);
       this.matArr.push(this.curMat);
     });
   }
@@ -296,6 +296,11 @@ class ValleyRenderer {
           col *= mix(1.0, rows, golden * fade);
           float speck = step(0.986, hash21(floor(g * 9.0)));
           col = mix(col, vec3(0.85, 0.86, 0.62), speck * 0.13 * fade * (1.0 - golden));
+          // wooded rim: dark canopy clumps climb the high ground
+          float forest = smoothstep(7.5, 12.0, p.y);
+          float canopy = fbm(g * 0.5);
+          col = mix(col, col * vec3(0.5, 0.7, 0.48) * (0.72 + canopy * 0.75),
+                    forest * 0.8 * fade);
         } else if (m < 9.0) {                            // foliage: leaf-cluster depth
           float clump = fbm(uv * 2.0 + p.y * 0.7);
           float leaf = vnoise(uv * 11.0) * 0.6 + vnoise(uv * 23.0) * 0.4;
@@ -307,7 +312,7 @@ class ValleyRenderer {
           float rip = vnoise(w * 0.9 + vec2(uTime * 0.35, uTime * 0.22)) * 0.6
                     + vnoise(w * 2.6 - vec2(uTime * 0.5, 0.0)) * 0.4;
           col = mix(col * 0.95, col * 1.3 + vec3(0.05, 0.08, 0.08), rip * fade);
-          specPow = 90.0; specAmt = 0.55;
+          specPow = 68.0; specAmt = 0.85;
         } else if (m < 11.0) {                           // cloth: weave + soft folds
           float weave = sin(uv.x * 110.0) * sin(uv.y * 110.0) * 0.035;
           col *= mix(1.0, 0.94 + fbm(uv * 3.0) * 0.11 + weave, fade);
@@ -340,17 +345,27 @@ class ValleyRenderer {
         } else if (m < 18.0) {                           // glass: calm sheen
           col *= mix(1.0, 0.96 + uv.y * 0.05, fade);
           specPow = 110.0; specAmt = 0.65;
-        } else {                                         // hair / fur streaks
+        } else if (m < 19.0) {                           // hair / fur streaks
           float streak = vnoise(vec2(uv.x * 30.0, uv.y * 2.0));
           col *= mix(1.0, 0.84 + streak * 0.3, fade);
           specPow = 40.0; specAmt = 0.1;
+        } else {                                         // tent canvas: sewn panels + folds
+          float weave = sin(uv.x * 130.0) * sin(uv.y * 130.0) * 0.03;
+          float px = fract(uv.x / 0.85);
+          float seamX = smoothstep(0.0, 0.04, min(px, 1.0 - px) * 0.85);
+          float py = fract(uv.y / 1.15);
+          float seamY = smoothstep(0.0, 0.035, min(py, 1.0 - py) * 1.15);
+          float fold = sin(uv.x * 6.5 + fbm(uv * 1.5) * 4.5) * 0.5 + 0.5;
+          float grime = smoothstep(0.55, 0.9, fbm(uv * 0.8 + 5.0)) * 0.1;
+          col *= mix(1.0, (0.84 + seamX * 0.16) * (0.92 + seamY * 0.08)
+                     * (0.9 + fold * 0.13) * (0.94 + fbm(uv * 3.0) * 0.1) - grime + weave, fade);
         }
         return col;
       }
       void main() {
         if (uSky > 0.5) {
           vec3 dir = normalize(vLocal);
-          float t = pow(clamp(dir.y * 2.3, 0.0, 1.0), 0.62);
+          float t = pow(clamp(dir.y * 2.6, 0.0, 1.0), 0.52);
           vec3 col = mix(uHorizonCol, uZenithCol, t);
           float sunAmt = pow(clamp(dot(dir, normalize(uSunDir)), 0.0, 1.0), 42.0);
           col += uSunCol * sunAmt * (1.0 - uNight * 0.92) * 0.5;
@@ -380,33 +395,37 @@ class ValleyRenderer {
             shadow = mix(1.0, lit / 12.0, uShadowStrength * (1.0 - smoothstep(55.0, 105.0, vDepth)));
           }
         }
-        float fade = clamp(1.18 - vDepth / 165.0, 0.3, 1.0);   // detail eases with distance
+        float fade = clamp(1.25 - vDepth / 230.0, 0.45, 1.0);  // detail eases with distance
         float specPow; float specAmt;
         vec3 albedo = applyMaterial(vCol, vMat, vLocal, n, fade, specPow, specAmt);
         vec3 viewDir = normalize(uCamPos - vWorld);
         vec3 litN = n;
         if (vMat > 8.5 && vMat < 9.5)                          // water ripple normals
-          litN = normalize(n + vec3(sin(vWorld.x * 2.1 + uTime * 1.7) * 0.09, 0.0,
-                                    cos(vWorld.z * 1.8 - uTime * 1.4) * 0.09));
+          litN = normalize(n + vec3(sin(vWorld.x * 2.3 + uTime * 1.7) * 0.16
+                                  + sin(vWorld.z * 3.7 - uTime * 1.1) * 0.07, 0.0,
+                                    cos(vWorld.z * 2.0 - uTime * 1.4) * 0.16
+                                  + cos(vWorld.x * 3.1 + uTime * 0.9) * 0.07));
         vec3 col = albedo * (hemi + uSunCol * diff * shadow);
         vec3 halfV = normalize(viewDir + normalize(uSunDir));
         float spec = pow(clamp(dot(litN, halfV), 0.0, 1.0), specPow) * specAmt;
         col += uSunCol * spec * shadow * (1.0 - uNight * 0.45);
         if (vMat > 8.5 && vMat < 9.5) {                        // sky reflected on water
-          float fres = pow(1.0 - clamp(dot(viewDir, litN), 0.0, 1.0), 3.0);
-          col += mix(uHorizonCol, uZenithCol, 0.45) * fres * 0.38 * (1.0 - uNight * 0.55);
+          float fres = pow(1.0 - clamp(dot(viewDir, litN), 0.0, 1.0), 2.2);
+          col += mix(uZenithCol, uHorizonCol, 0.62) * fres * (0.3 + uNight * 0.3);
         }
         if (vMat > 7.5 && vMat < 8.5) {                        // sun through leaves
           float back = pow(clamp(dot(viewDir, -normalize(uSunDir)), 0.0, 1.0), 3.0);
           col += albedo * uSunCol * back * 0.35 * shadow;
         }
-        col += vec3(1.0, 0.72, 0.38) * vGlow * (0.16 + uNight * 0.75);
-        col *= 1.14;
+        col *= mix(vec3(1.0), vec3(0.78, 0.9, 1.16), uNight * 0.62);   // twilight blue
+        col += vec3(1.0, 0.72, 0.38) * vGlow * (0.16 + uNight * 0.85);
+        col *= 1.14 * (1.0 - uNight * 0.16);
         col = col / (1.0 + col * 0.16) * 1.1;                  // soft filmic shoulder
         float lum = dot(col, vec3(0.299, 0.587, 0.114));
         col = mix(vec3(lum), col, 1.07);                       // rich but earthy
         col *= 1.0 - 0.16 * smoothstep(0.55, 1.25, length(vClip));  // soft vignette
         float fog = smoothstep(uFogNear, uFogFar, vDepth) * (1.0 - clamp(vGlow - 0.35, 0.0, 1.0) * 0.8);
+        fog *= 1.0 - smoothstep(280.0, 620.0, vDepth) * 0.5;   // peaks keep their blue-grey
         col = mix(col, uFogCol, fog);
         gl_FragColor = vec4(col, vAlpha);
       }`;

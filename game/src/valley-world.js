@@ -58,10 +58,12 @@ function terrainHeight(x, z) {
     + Math.sin(x * 0.045 + 1.7) * Math.cos(z * 0.05) * 0.9
     + Math.sin(x * 0.013 - z * 0.017) * 1.6
     + Math.sin((x + z) * 0.09) * 0.35;
-  const rimX = Math.max(0, Math.abs(x) - 118) / 57;
-  const rimZ = Math.max(0, Math.abs(z) - 88) / 42;
+  const rimX = Math.max(0, Math.abs(x) - 124) / 51;
+  const rimZ = Math.max(0, Math.abs(z) - 94) / 36;
   const rim = Math.max(rimX, rimZ);
-  h += rim * rim * 21 + rim * 4;
+  const swell = 0.78 + 0.22 * Math.sin(x * 0.019 + 1.7) * Math.cos(z * 0.023 - 0.5)
+              + 0.14 * Math.sin((x - z) * 0.011 + 3.1);   // passes and shoulders, no uniform wall
+  h += (rim * rim * 13.5 + rim * 3.2) * swell;
   if (x < -128) h += (-128 - x) * 0.35;                    // falls cliff, west
   const sea = Math.max(0, x - 104) / 40;                   // sea shelf, east
   h = h * (1 - Math.min(1, sea)) + (-2.6) * Math.min(1, sea);
@@ -163,10 +165,11 @@ function terrainColor(x, z, h, slope) {
   const fine = 0.985 + Math.sin(x * 1.7 + z * 2.3) * 0.015;
   let c;
   if (h < WATER_Y + 0.35) c = mixColor(hexColor('#d6bd8d'), hexColor('#c2a678'), patch);
-  else if (h > 38) c = mixColor(hexColor('#e9e6dc'), hexColor('#f6f3ea'), patch);
-  else if (slope > 1.15) c = mixColor(hexColor('#667885'), hexColor('#52636f'), patch);
-  else if (h > 13) c = mixColor(hexColor('#55763f'), hexColor('#6d7f57'), patch);
-  else if (h > 8.5) c = mixColor(hexColor('#5d7f45'), hexColor('#7d8b96'), (h - 8.5) / 5);
+  else if (h > 16.8) c = mixColor(hexColor('#5f7280'), hexColor('#eef0e6'),
+                                  Math.max(0, Math.min(0.58, (h - 18.2) / 4.2 + (patch - 0.5) * 0.7)));
+  else if (slope > 0.8) c = mixColor(hexColor('#667885'), hexColor('#4e5f6b'), patch);
+  else if (h > 11.5) c = mixColor(hexColor('#3e5e33'), hexColor('#55703f'), patch);
+  else if (h > 8.5) c = mixColor(hexColor('#52763e'), hexColor('#6d7f57'), (h - 8.5) / 3);
   else c = mixColor(hexColor('#4c6e36'), hexColor('#6d9046'), patch);
   if (h > WATER_Y + 0.35 && h < 8.5) {
     const f = fieldColor(x, z);
@@ -388,7 +391,7 @@ function buildLampPost(b, x, z) {
   b.mat(MAT.METAL);
   b.cylinder(x, y + 0.4, z, 0.075, 2.9, C('#4a4038'), 6);
   b.beam([x, y + 3.25, z], [x + 0.55, y + 3.45, z], 0.05, C('#4a4038'));
-  b.mat(MAT.GLASS); b.box(x + 0.62, y + 3.1, z, 0.2, 0.27, 0.2, C('#ffd98f'), 0, 1.5);
+  b.mat(MAT.GLASS); b.box(x + 0.62, y + 3.1, z, 0.2, 0.27, 0.2, C('#ffd98f'), 0, 1.85);
   b.mat(MAT.METAL);
   for (const [fx, fz] of [[-0.23,-0.23],[0.23,-0.23],[-0.23,0.23],[0.23,0.23]])
     b.box(x + 0.62 + fx, y + 3.1, z + fz, 0.035, 0.34, 0.035, C('#3d342c'));
@@ -867,12 +870,27 @@ function buildTent(b, x, z, yaw, col) {
     const q = L(lx, ly, lz); b.box(q[0], q[1], q[2], bx, by, bz, color, yaw);
   };
   buildGroundSkirt(b, x, z, hx + 0.28, hz + 0.28, yaw, baseY + 0.02, shadeColor('#8a7a56', 0.95));
-  b.mat(MAT.CLOTH);
+  b.mat(MAT.CANVAS);
   boxAt(0, 0.07, 0, hx + 0.1, 0.07, hz + 0.1, shadeColor(col, 0.72));            // groundsheet
   for (const sz of [-1, 1])                                                      // low side walls
     boxAt(0, 0.38, sz * (hz - 0.06), hx - 0.05, 0.32, 0.07, shadeColor(col, 0.88));
   boxAt(-hx + 0.06, 0.95, 0, 0.07, 0.9, hz - 0.35, shadeColor(col, 0.8));        // back wall
-  b.roof(x, baseY + 0.62, z, hx + 0.18, 1.72, hz + 0.18, C(col), yaw);           // pitched fly
+  // pitched fly in sewn canvas panels: alternating panel tones, a darker
+  // shadow slope, end gables — no single flat slab of colour
+  const flyHx = hx + 0.18, flyHz = hz + 0.18, eaveY = 0.62, ridgeY = 2.34, panels = 4;
+  for (let i = 0; i < panels; i++) {
+    const lx0 = -flyHx + 2 * flyHx * i / panels, lx1 = -flyHx + 2 * flyHx * (i + 1) / panels;
+    b.quad(L(lx0, eaveY, -flyHz), L(lx1, eaveY, -flyHz), L(lx1, ridgeY, 0), L(lx0, ridgeY, 0),
+           shadeColor(col, i % 2 ? 0.88 : 0.97));
+    b.quad(L(lx1, eaveY, flyHz), L(lx0, eaveY, flyHz), L(lx0, ridgeY, 0), L(lx1, ridgeY, 0),
+           shadeColor(col, i % 2 ? 1.0 : 1.09));
+  }
+  b.tri(L(-flyHx, eaveY, flyHz), L(-flyHx, eaveY, -flyHz), L(-flyHx, ridgeY, 0), shadeColor(col, 0.78));
+  b.tri(L(flyHx, eaveY, -flyHz), L(flyHx, eaveY, flyHz), L(flyHx, ridgeY, 0), shadeColor(col, 0.85));
+  b.mat(MAT.CLOTH);                                                              // trim: eaves + ridge cap
+  for (const sz of [-1, 1])
+    b.beam(L(-flyHx, eaveY + 0.02, sz * flyHz), L(flyHx, eaveY + 0.02, sz * flyHz), 0.055, shadeColor(col, 0.62));
+  b.beam(L(-flyHx, ridgeY + 0.03, 0), L(flyHx, ridgeY + 0.03, 0), 0.085, shadeColor(col, 0.7));
   b.mat(MAT.WOOD);
   b.beam(L(-hx - 0.35, 2.38, 0), L(hx + 0.35, 2.38, 0), 0.055, C(PALETTE.timber)); // ridge pole
   for (const sx of [-1, 1]) {                                                    // end poles into terrain
@@ -883,7 +901,7 @@ function buildTent(b, x, z, yaw, col) {
   b.mat(0);
   // front mouth: dark opening, rolled flap, two door ties
   boxAt(hx - 0.02, 0.82, 0, 0.09, 0.8, 0.66, C('#40382e'));
-  b.mat(MAT.CLOTH);
+  b.mat(MAT.CANVAS);
   const flap = L(hx + 0.12, 1.5, -0.78);
   b.tri(L(hx + 0.05, 1.72, -0.68), L(hx + 0.05, 0.25, -1.5), flap, shadeColor(col, 0.94));
   b.tri(L(hx + 0.05, 1.72, 0.68), flap, L(hx + 0.05, 0.25, 1.5), shadeColor(col, 0.9));
@@ -896,6 +914,30 @@ function buildTent(b, x, z, yaw, col) {
   }
   b.mat(0);
   addCollider(x, z, 2.3);
+}
+/* One flame tongue: a tapered lathe with a colour ramp from base to tip
+   and a sideways lean, so fire reads as fire and not a traffic cone. */
+function buildFlame(b, x, y, z, r, h, lean, colBase, colTip, glow) {
+  const prof = [[1, 0], [0.88, 0.2], [0.66, 0.45], [0.42, 0.7], [0.2, 0.88], [0.03, 1]];
+  const segs = 9, base = C(colBase), tip = C(colTip);
+  const pt = (ri, si) => {
+    const [rr, t] = prof[ri];
+    const a = si / segs * Math.PI * 2;
+    const wob = 1 + Math.sin(si * 2.7 + ri * 1.9) * 0.13;
+    return [x + Math.cos(a) * r * rr * wob + lean * t * t, y + h * t,
+            z + Math.sin(a) * r * rr * wob];
+  };
+  b.mat(0);
+  for (let ri = 0; ri < prof.length - 1; ri++) {
+    const c0 = mixColor(base, tip, prof[ri][1]), c1 = mixColor(base, tip, prof[ri + 1][1]);
+    for (let si = 0; si < segs; si++) {
+      const tone = 0.9 + ((si * 31 + ri * 17) % 5) * 0.045;
+      b.triC(pt(ri, si), pt(ri, si + 1), pt(ri + 1, si + 1),
+             shadeColorArr(c0, tone), shadeColorArr(c0, tone), shadeColorArr(c1, tone), glow);
+      b.triC(pt(ri, si), pt(ri + 1, si + 1), pt(ri + 1, si),
+             shadeColorArr(c0, tone), shadeColorArr(c1, tone), shadeColorArr(c1, tone), glow);
+    }
+  }
 }
 function buildCampAndFalls(b) {
   const c = landmark('camp');
@@ -919,12 +961,23 @@ function buildCampAndFalls(b) {
            [c.x + 0.5 + Math.cos(a) * 0.55, cy + 0.36, c.z + 3.6 + Math.sin(a) * 0.55], 0.11, C(PALETTE.woodDark));
     b.mat(0);
   }
-  b.blob(c.x + 0.5, cy + 0.62, c.z + 3.6, 0.42, C('#d96f2e'), 1.5, 1.5, 0.92, 3);
-  b.blob(c.x + 0.42, cy + 0.95, c.z + 3.55, 0.27, C('#eda83e'), 1.7, 1.7, 0.95, 5);
-  b.blob(c.x + 0.55, cy + 1.28, c.z + 3.66, 0.15, C('#f7d774'), 1.9, 1.9, 0.95, 7);
-  for (let i = 0; i < 6; i++)
-    b.blob(c.x + 0.5 + Math.sin(i * 2.4) * 0.4, cy + 0.34, c.z + 3.6 + Math.cos(i * 2.4) * 0.4,
-           0.09, C('#c9541e'), 0.7, 1.4, 1, i);
+  // layered flames: tapered lathe tongues, deep orange shell to pale core,
+  // leaning with the breeze; ember bed and rising sparks
+  const fx0 = c.x + 0.5, fz0 = c.z + 3.6;
+  b.disc(fx0, cy + 0.14, fz0, 0.62, C('#7a2e12'), 1, 0.92);
+  buildFlame(b, fx0, cy + 0.18, fz0, 0.47, 1.3, 0.16, '#c24e14', '#e8821e', 1.05);
+  buildFlame(b, fx0 - 0.3, cy + 0.16, fz0 + 0.18, 0.2, 0.72, -0.22, '#c9541e', '#f0a03a', 1.1);
+  buildFlame(b, fx0 + 0.32, cy + 0.16, fz0 - 0.14, 0.18, 0.64, 0.3, '#c9541e', '#f0a03a', 1.1);
+  buildFlame(b, fx0 + 0.04, cy + 0.2, fz0 + 0.03, 0.32, 1.04, 0.14, '#e8821e', '#f5b83e', 1.3);
+  buildFlame(b, fx0 + 0.02, cy + 0.24, fz0, 0.18, 0.74, 0.1, '#f5b83e', '#fbe08a', 1.55);
+  for (let i = 0; i < 9; i++) {                                     // glowing embers in the logs
+    const a = i * 2.4;
+    b.blob(fx0 + Math.sin(a) * 0.38, cy + 0.3 + (i % 3) * 0.05, fz0 + Math.cos(a) * 0.38,
+           0.085, C(i % 2 ? '#ff9a3c' : '#e86a1e'), 0.7, 1.6, 1, i);
+  }
+  for (let i = 0; i < 6; i++)                                       // sparks drifting up
+    b.blob(fx0 + 0.14 + Math.sin(i * 3.1) * 0.22, cy + 1.45 + i * 0.24, fz0 + Math.cos(i * 2.3) * 0.2,
+           0.045, C('#ffc46a'), 0.9, 1.9, 0.92, i);
   for (const [dx, dz, yaw] of [[-1.8, 4.6, 0.4], [2.8, 4.4, -0.5]]) {  // log benches on stump legs
     const x = c.x + dx, z = c.z + dz;
     const ends = [-1, 1].map((sgn) => {
@@ -1047,6 +1100,20 @@ function scatterNature(b) {
     b.box(x, y + 1.62, z, 0.8, 0.22, 0.08, C('#a97e50'), Math.atan2(A.x - B.x, A.z - B.z));
     b.mat(0);
   }
+  // pine forest climbing the rim slopes — breaks the green wall into
+  // wooded shoulders wherever the camera looks across the valley
+  let rimTrees = 0; guard = 0;
+  while (rimTrees < 320 && guard++ < 14000) {
+    const x = (rng() * 2 - 1) * (WORLD.x - 6), z = (rng() * 2 - 1) * (WORLD.z - 6);
+    const h = terrainHeight(x, z);
+    if (h < 7.2 || h > 15.5 || x > 100) continue;
+    if (distToRoad(x, z) < 6 || distToRiver(x, z) < 9) continue;
+    if (LANDMARKS.some((l) => Math.hypot(x - l.x, z - l.z) < 17)) continue;
+    if (Math.abs(terrainHeight(x + 2.2, z) - h) > 2.4 ||
+        Math.abs(terrainHeight(x, z + 2.2) - h) > 2.4) continue;
+    buildTree(b, x, z, 0.8 + rng() * 0.6, true);
+    rimTrees++;
+  }
 }
 
 /* Sky dome: inward sphere, gradient + sun halo painted in the shader. */
@@ -1072,14 +1139,14 @@ function buildDistantPeaks(b) {
     [220, 290, 140, 92], [340, 120, 130, 84], [360, -130, 135, 96],
   ];
   peaks.forEach(([x0, z0, r0, h0], i) => { let r = r0;
-    const x = x0 * 2.3, z = z0 * 2.3, h = h0 * 0.5; r = r * 0.72;
-    const rock = shadeColor('#6d879c', 0.96 + (i % 3) * 0.06);
+    const x = x0 * 1.6, z = z0 * 1.6, h = h0 * 0.8; r = r * 0.8;
+    const rock = shadeColor('#38536a', 0.94 + (i % 3) * 0.07);
     b.mat(MAT.ROCK);
     b.cone(x, -14, z, r, h, rock, 7);
-    b.cone(x + r * 0.34, -14, z + r * 0.2, r * 0.55, h * 0.62, shadeColor('#718da3', 0.96), 6);
+    b.cone(x + r * 0.34, -14, z + r * 0.2, r * 0.55, h * 0.62, shadeColor('#55748c', 0.96), 6);
     b.mat(MAT.SNOW);
-    b.cone(x, -14 + h * 0.72, z, r * 0.3, h * 0.28, C('#f4f1e8'), 7);   // snow cap
-    b.cone(x + r * 0.34, -14 + h * 0.48, z + r * 0.2, r * 0.14, h * 0.14, C('#e6eae4'), 6);
+    b.cone(x, -14 + h * 0.79, z, r * 0.23, h * 0.21, C('#f4f1e8'), 7);   // snow cap
+    b.cone(x + r * 0.34, -14 + h * 0.52, z + r * 0.2, r * 0.1, h * 0.1, C('#e6eae4'), 6);
     b.mat(0);
   });
 }
@@ -1199,7 +1266,7 @@ function buildHorseCart(b, x, y, z, yaw, wheelSpin, moving = false) {
   const P = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
   b.mat(0);
   b.disc(x, y + 0.07, z + 0.6, 2.9, C('#33402a'), 0.3, 1.25);                // blob shadow
-  const coatH = '#7a5638', darkH = '#4e3826';
+  const coatH = '#7a5638', darkH = '#38271a';
   const trot = moving ? wheelSpin * 2.2 : 0;
   const bobH = moving ? Math.abs(Math.sin(trot)) * 0.07 : 0;
   // body: barrel, chest and rump blobs, saddle blanket
@@ -1216,14 +1283,16 @@ function buildHorseCart(b, x, y, z, yaw, wheelSpin, moving = false) {
   for (let i = 0; i < 5; i++) {                                              // mane segments
     const t = i / 4;
     const mp = P(0, 2.15 + t * 0.85 + bobH, 4.05 + t * 0.72);
-    b.box(mp[0], mp[1], mp[2], 0.13, 0.42, 0.3, C(darkH), yaw);
+    b.box(mp[0], mp[1], mp[2], 0.17, 0.46, 0.32, C(darkH), yaw);
   }
   b.mat(MAT.LEATHER);
-  p = P(0, 2.78 + bobH, 5.3); b.box(p[0], p[1], p[2], 0.27, 0.34, 0.55, shadeColor(coatH, 1.07), yaw);
-  p = P(0, 2.58 + bobH, 5.85); b.box(p[0], p[1], p[2], 0.21, 0.24, 0.34, shadeColor(coatH, 0.88), yaw);
+  p = P(0, 2.78 + bobH, 5.3); b.box(p[0], p[1], p[2], 0.29, 0.36, 0.58, shadeColor(coatH, 1.07), yaw);
+  p = P(0, 2.58 + bobH, 5.85); b.box(p[0], p[1], p[2], 0.22, 0.25, 0.36, shadeColor(coatH, 0.88), yaw);
+  p = P(0, 2.74 + bobH, 5.98); b.mat(MAT.CLOTH);                              // white blaze
+  b.box(p[0], p[1], p[2], 0.09, 0.34, 0.2, C('#e9dfca'), yaw); b.mat(MAT.LEATHER);
   for (const side of [-1, 1]) {
     const ear = P(side * 0.17, 3.22 + bobH, 5.05);
-    b.cone(ear[0], ear[1] - 0.14, ear[2], 0.1, 0.34, shadeColor(coatH, 0.92), 5);
+    b.cone(ear[0], ear[1] - 0.14, ear[2], 0.11, 0.44, shadeColor(coatH, 0.92), 5);
     const eye = P(side * 0.28, 2.92 + bobH, 5.42);
     b.mat(0); b.blob(eye[0], eye[1], eye[2], 0.055, C('#241a12'), 0.9, 0, 1, side);
     const blinker = P(side * 0.31, 2.9 + bobH, 5.3);
@@ -1239,7 +1308,9 @@ function buildHorseCart(b, x, y, z, yaw, wheelSpin, moving = false) {
     const hoof = P(lx, 0.14 + lift, lz + swing);
     b.mat(MAT.LEATHER);
     b.beam(hip, knee, 0.17, shadeColor(coatH, 0.97));
-    b.beam(knee, hoof, 0.115, shadeColor(coatH, 0.9));
+    const mid = P(lx, 0.42 + lift * 0.85, lz + swing * 0.82);
+    b.beam(knee, mid, 0.12, shadeColor(coatH, 0.9));
+    b.mat(MAT.CLOTH); b.beam(mid, hoof, 0.11, C('#e6d9c2')); b.mat(MAT.LEATHER);   // white sock
     const toe = P(lx, 0.1 + lift, lz + swing + 0.16);
     b.mat(MAT.METAL); b.beam(hoof, toe, 0.13, C('#3d342a'));
     b.mat(0);
@@ -1304,7 +1375,7 @@ function buildHorseCart(b, x, y, z, yaw, wheelSpin, moving = false) {
   // hanging lantern on a bracket
   b.mat(MAT.METAL); b.beam(P(1.05, 2.35, 1.45), P(1.3, 2.5, 1.7), 0.045, C('#4a4038'));
   p = P(1.32, 2.18, 1.72);
-  b.mat(MAT.GLASS); b.box(p[0], p[1], p[2], 0.17, 0.24, 0.17, C('#ffca7a'), yaw, 1.5);
+  b.mat(MAT.GLASS); b.box(p[0], p[1], p[2], 0.17, 0.24, 0.17, C('#ffca7a'), yaw, 1.9);
   b.mat(MAT.METAL); b.cone(p[0], p[1] + 0.24, p[2], 0.26, 0.2, C('#4a4038'), 4);
   b.mat(0);
 }

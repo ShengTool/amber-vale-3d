@@ -470,7 +470,8 @@ function buildDynamicMesh() {
   const b = new MeshBuilder();
   const t = state.time;
   // water: river ribbon + sea sheet, gently breathing colour
-  const waterCol = mixColor(hexColor('#1f5a6b'), hexColor('#3d8a96'), (Math.sin(t * 0.7) + 1) / 2);
+  const waterCol = mixColor(mixColor(hexColor('#1f5a6b'), hexColor('#3d8a96'), (Math.sin(t * 0.7) + 1) / 2),
+                            hexColor('#17333f'), state.night * 0.55);
   b.mat(MAT.WATER);
   for (let z = -WORLD.z; z < WORLD.z; z += 7) {
     const x1 = riverCenterX(z), x2 = riverCenterX(z + 7);
@@ -484,7 +485,8 @@ function buildDynamicMesh() {
     const sheen = 0.16 + 0.1 * Math.sin(t * 0.9 + z * 0.22);
     b.quad([x1 - 3.4, WATER_Y + 0.03, z], [x1 + 3.4, WATER_Y + 0.03, z],
            [x2 + 3.4, WATER_Y + 0.03, z + 7], [x2 - 3.4, WATER_Y + 0.03, z + 7],
-           hexColor('#cfe0da'), 0, sheen * (1 - state.night * 0.6));
+           mixColor(hexColor('#cfe0da'), hexColor('#e0a878'), state.night * 0.55),
+           state.night * 0.15, sheen * (1 - state.night * 0.1));
   }
   b.quad([104, WATER_Y, -WORLD.z], [WORLD.x + 60, WATER_Y, -WORLD.z],
          [WORLD.x + 60, WATER_Y, WORLD.z], [104, WATER_Y, WORLD.z], waterCol, 0, 0.9);
@@ -516,7 +518,7 @@ function buildDynamicMesh() {
     const sz2 = 0.5 + tw * 0.55;
     b.quad([x - sz2, WATER_Y + 0.07, z], [x + sz2, WATER_Y + 0.07, z],
            [x + sz2 * 0.6, WATER_Y + 0.07, z + 0.32], [x - sz2 * 0.6, WATER_Y + 0.07, z + 0.32],
-           hexColor('#fdf3d8'), 0.5, (tw - 0.45) * 0.85 * (1 - state.night * 0.55));
+           hexColor('#fdf3d8'), 0.5, (tw - 0.45) * 0.85 * (1 - state.night * 0.25));
   }
   // waterfall sheet at Greyfall
   const f = landmark('falls');
@@ -620,8 +622,8 @@ function buildDynamicMesh() {
     for (const [lx, lz] of [[valley.bridge.x - 14.5, valley.bridge.z - 4.5],
                             [valley.bridge.x + 14.5, valley.bridge.z + 4.5],
                             [cart.x + Math.sin(cart.yaw) * 1.7, cart.z + Math.cos(cart.yaw) * 1.7]]) {
-      b.blob(lx, groundY(lx, lz) + 3.1, lz, 1.5, hexColor('#ffca7a'), 0.8, 0.6, 0.1 * state.night, 3);
-      b.disc(lx, groundY(lx, lz) + 0.12, lz, 3.4, hexColor('#e8b96a'), 0.26 * state.night);
+      b.blob(lx, groundY(lx, lz) + 3.1, lz, 1.5, hexColor('#ffca7a'), 0.8, 0.6, 0.06 * state.night, 3);
+      b.disc(lx, groundY(lx, lz) + 0.12, lz, 3.4, hexColor('#e8b96a'), 0.2 * state.night);
     }
   }
   // lighthouse beam at night: two long translucent wedges sweeping the bay
@@ -649,8 +651,8 @@ function buildDynamicMesh() {
       b.quad([x - s, y, z], [x + s, y, z], [x + s, y + s * 1.6, z], [x - s, y + s * 1.6, z],
              hexColor('#f5efdc'), 1.2, state.night * 0.9);
     }
-    const mx = player.x - 260, my2 = 360, mz = player.z - 240;
-    b.blob(mx, my2, mz, 15, hexColor('#f0e6cf'), 0.96, 1.0, 1, 3);
+    const mx = player.x - 420, my2 = 560, mz = player.z - 390;
+    b.blob(mx, my2, mz, 13, hexColor('#e8e2d0'), 0.96, 0.55, 1, 3);
   }
   // drifting clouds: clustered soft puffs with warm-lit tops
   for (let i = 0; i < 12; i++) {
@@ -723,12 +725,12 @@ function cameraEye() {
 const DAY = {   // golden hour: amber horizon, clear blue zenith, warm haze
   sky: hexColor('#8fb8c9'), fog: hexColor('#d9e0c2'), sun: [-0.72, 0.5, 0.34],
   sunCol: [1.22, 0.92, 0.58], skyCol: [0.5, 0.58, 0.64], groundCol: [0.34, 0.34, 0.2],
-  horizon: hexColor('#f3cd96'), zenith: hexColor('#2568a8'),
+  horizon: hexColor('#f3cd96'), zenith: hexColor('#1f5f9e'),
 };
-const NIGHT = {   // readable twilight, not murk: dusk-warm horizon, moonlit blue
-  sky: hexColor('#2b3550'), fog: hexColor('#414d63'), sun: [-0.5, 0.75, -0.45],
-  sunCol: [0.5, 0.58, 0.78], skyCol: [0.34, 0.4, 0.54], groundCol: [0.2, 0.21, 0.22],
-  horizon: hexColor('#8a5f52'), zenith: hexColor('#1a2745'),
+const NIGHT = {   // blue-hour twilight: dark blue-green land, amber dusk band
+  sky: hexColor('#232e47'), fog: hexColor('#333f55'), sun: [-0.5, 0.75, -0.45],
+  sunCol: [0.36, 0.44, 0.64], skyCol: [0.22, 0.28, 0.42], groundCol: [0.11, 0.13, 0.16],
+  horizon: hexColor('#96644c'), zenith: hexColor('#16263f'),
 };
 let lastTime = performance.now();
 function frame(now) {
@@ -748,7 +750,7 @@ function frame(now) {
     [lerp(DAY.sun[0], NIGHT.sun[0], n), lerp(DAY.sun[1], NIGHT.sun[1], n), lerp(DAY.sun[2], NIGHT.sun[2], n)],
     lerpColor(DAY.sunCol, NIGHT.sunCol, n), lerpColor(DAY.skyCol, NIGHT.skyCol, n),
     lerpColor(DAY.groundCol, NIGHT.groundCol, n), lerpColor(DAY.fog, NIGHT.fog, n),
-    110, 1250, n);
+    110 - 42 * n, 1250 - 460 * n, n);
   const eye = cameraEye();
   const target = [player.x, groundY(player.x, player.z) + 2.4, player.z];
   const vp = mat4Multiply(mat4Perspective(0.62, aspect, 0.5, 900), mat4LookAt(eye, target, [0, 1, 0]));
@@ -778,7 +780,7 @@ function stageShot(name) {
     // town to the mill, the falls and the snow peaks; cart in the foreground.
     player.x = valley.bridge.x - 15.5; player.z = valley.bridge.z + 2.6; player.yaw = 1.95;
     cart.x = valley.bridge.x - 18.6; cart.z = valley.bridge.z - 0.6; cart.yaw = 1.7;
-    camera.yaw = 2.3; camera.pitch = 0.15; camera.dist = 27;
+    camera.yaw = 2.3; camera.pitch = 0.105; camera.dist = 28.5;
     state.route = { x: landmark('mill').x, z: landmark('mill').z };
   } else if (name === 'map') {
     player.x = valley.bridge.x - 17; player.z = valley.bridge.z + 3.4; player.yaw = 1.85;
@@ -788,12 +790,12 @@ function stageShot(name) {
     toggleMap();
   } else if (name === 'night') {
     // Twilight crossing: cart mid-bridge, lamps lit, lighthouse beam sweeping.
-    state.night = state.nightTarget = 0.74;
+    state.night = state.nightTarget = 0.88;
     document.getElementById('daynight').textContent = '☾ Night';
     player.x = valley.bridge.x - 2; player.z = valley.bridge.z; player.yaw = Math.PI / 2;
     player.riding = true;
     cart.x = player.x; cart.z = player.z; cart.yaw = player.yaw;
-    camera.yaw = -2.5; camera.pitch = 0.2; camera.dist = 23;
+    camera.yaw = -2.5; camera.pitch = 0.12; camera.dist = 25;
     state.errand = 3; refreshQuestCard();
   } else if (name === 'quest') {
     state.errand = 1; state.herbs = 2;
