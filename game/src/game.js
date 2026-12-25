@@ -471,6 +471,7 @@ function buildDynamicMesh() {
   const t = state.time;
   // water: river ribbon + sea sheet, gently breathing colour
   const waterCol = mixColor(hexColor('#1f5a6b'), hexColor('#3d8a96'), (Math.sin(t * 0.7) + 1) / 2);
+  b.mat(MAT.WATER);
   for (let z = -WORLD.z; z < WORLD.z; z += 7) {
     const x1 = riverCenterX(z), x2 = riverCenterX(z + 7);
     if (x1 > 112) continue;
@@ -487,6 +488,7 @@ function buildDynamicMesh() {
   }
   b.quad([104, WATER_Y, -WORLD.z], [WORLD.x + 60, WATER_Y, -WORLD.z],
          [WORLD.x + 60, WATER_Y, WORLD.z], [104, WATER_Y, WORLD.z], waterCol, 0, 0.9);
+  b.mat(0);
   // foam lace along both river banks and the shoreline, breathing with time
   for (let z = -WORLD.z; z < WORLD.z - 6; z += 6) {
     const x1 = riverCenterX(z), x2 = riverCenterX(z + 6);
@@ -520,12 +522,14 @@ function buildDynamicMesh() {
   const f = landmark('falls');
   const fallsTop = groundY(f.x, f.z) + 10.5;
   for (let i = 0; i < 4; i++) {                          // layered falling sheets
+    b.mat(MAT.WATER);
     const off = (i - 1.5) * 1.7, wob = Math.sin(t * 2.4 + i * 1.9) * 0.22;
     b.quad([f.x - 6.5, fallsTop, f.z + off - 0.85], [f.x - 6.5, fallsTop, f.z + off + 0.85],
            [f.x - 0.6 + wob, WATER_Y + 0.35, f.z + off * 1.25 + 0.95],
            [f.x - 0.6 + wob, WATER_Y + 0.35, f.z + off * 1.25 - 0.95],
            hexColor(i % 2 ? '#cfe4e6' : '#aecfd6'), 0, 0.62);
   }
+  b.mat(0);
   for (let i = 0; i < 7; i++) {                          // drifting mist at the plunge pool
     const life = (t * 0.22 + i / 7) % 1;
     b.blob(f.x + 1.5 + life * 5, WATER_Y + 0.8 + life * 2.6,
@@ -536,6 +540,7 @@ function buildDynamicMesh() {
   // mill waterwheel, turning
   const m = landmark('mill'), my = groundY(m.x, m.z);
   const wheelX = m.x + 3.6, wheelY = my + 2.6, wheelZ = m.z + 1.5, spin = t * 0.55;
+  b.mat(MAT.WOOD);
   for (const ringX of [wheelX - 0.42, wheelX + 0.42]) {
     let prevPt = null;
     for (let i = 0; i <= 14; i++) {
@@ -553,6 +558,7 @@ function buildDynamicMesh() {
   }
   b.beam([wheelX - 1.1, wheelY, wheelZ], [wheelX + 0.7, wheelY, wheelZ], 0.17, hexColor(PALETTE.timber)); // axle
   b.blob(wheelX, wheelY, wheelZ, 0.34, hexColor(PALETTE.woodDark), 0.9, 0, 1, 1);
+  b.mat(0);
   for (let i = 0; i < 6; i++) {  // foam where paddles churn the sluice
     const fx = wheelX + Math.sin(t * 2.2 + i * 2.4) * 0.7;
     b.disc(fx, WATER_Y + 0.09, wheelZ + 1.9 + Math.cos(t * 1.7 + i) * 0.8, 0.55, hexColor('#e8f0ee'), 0.55);
@@ -564,8 +570,10 @@ function buildDynamicMesh() {
     if (s.taken) continue;
     const y = groundY(s.x, s.z) + 1.7 + Math.sin(t * 2 + s.x) * 0.25;
     const a = t * 1.6 + s.x;
+    b.mat(MAT.METAL);
     b.cone(s.x, y - 0.42, s.z, 0.3, 0.88, hexColor('#e8a33d'), 5, 1.1);
     b.cone(s.x, y + 0.46, s.z, 0.22, -0.46, hexColor('#c97e24'), 5, 0.9);
+    b.mat(0);
     void a;
   }
   // moonherb sprigs while gathering
@@ -573,24 +581,28 @@ function buildDynamicMesh() {
   if (e && e.gather) for (const h of HERBS) {
     if (h.taken) continue;
     const y = groundY(h.x, h.z);
-    b.cone(h.x, y, h.z, 0.75, 1.15, hexColor('#9db38a'), 6, 0.55);
-    b.box(h.x, y + 1.35 + Math.sin(t * 2.4 + h.x) * 0.1, h.z, 0.16, 0.2, 0.16, hexColor('#e8e4da'), 0.6, 1.2);
+    b.mat(MAT.FOLIAGE); b.cone(h.x, y, h.z, 0.75, 1.15, hexColor('#9db38a'), 6, 0.55);
+    b.mat(MAT.GLASS); b.box(h.x, y + 1.35 + Math.sin(t * 2.4 + h.x) * 0.1, h.z, 0.16, 0.2, 0.16, hexColor('#e8e4da'), 0.6, 1.2);
+    b.mat(0);
   }
   // objective marker: bobbing diamond + soft pillar of light
   const obj = objectivePoint();
   if (obj) {
     const oy = groundY(obj.x, obj.z);
     const bobY = oy + 6.4 + Math.sin(t * 2.2) * 0.5;
+    b.mat(MAT.METAL);
     b.cone(obj.x, bobY - 0.9, obj.z, 0.65, 1.5, hexColor('#e8a33d'), 4, 1.3);
     b.cone(obj.x, bobY + 0.6, obj.z, 0.5, -0.9, hexColor('#c97e24'), 4, 1.1);
-    b.cylinder(obj.x, oy, obj.z, 0.55, 6.2, hexColor('#f5c877'), 8, 0.55, 0.5);
+    b.mat(0); b.cylinder(obj.x, oy, obj.z, 0.55, 6.2, hexColor('#f5c877'), 8, 0.55, 0.5);
   }
   // route flag where the player clicked
   if (state.route) {
     const ry = groundY(state.route.x, state.route.z);
-    b.cylinder(state.route.x, ry, state.route.z, 0.07, 2.6, hexColor(PALETTE.timber), 6);
+    b.mat(MAT.WOOD); b.cylinder(state.route.x, ry, state.route.z, 0.07, 2.6, hexColor(PALETTE.timber), 6);
+    b.mat(MAT.CLOTH);
     b.tri([state.route.x, ry + 2.6, state.route.z], [state.route.x + 1.3, ry + 2.3, state.route.z],
           [state.route.x, ry + 2.0, state.route.z], hexColor('#a34d0f'));
+    b.mat(0);
   }
   // people
   for (const n of NPCS)
@@ -745,6 +757,7 @@ function frame(now) {
   renderer.renderShadowMap([staticMesh, dyn],
     [player.x, groundY(player.x, player.z), player.z], sunDir, 78);
   renderer.setShadowStrength(0.7 * (1 - n * 0.55));
+  renderer.setTime(state.time);
   renderer.resize();
   renderer.setSky(eye, lerpColor(DAY.horizon, NIGHT.horizon, n),
                   lerpColor(DAY.zenith, NIGHT.zenith, n));
