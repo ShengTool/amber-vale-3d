@@ -16,6 +16,19 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// Amber Vale hand-in sanity notes, written for this entry: the valley game
+// ships as four plain files under game/ (index.html, style.css and the three
+// scripts) plus four JPEG screenshots, so a missing piece is a packaging
+// mistake worth naming before the dossier builder ever runs.
+const amberValePieces = ['game/index.html', 'game/src/game.js', 'game/src/gl-engine.js', 'game/src/valley-world.js'];
+for (const piece of amberValePieces) {
+  if (!existsSync(join(here, piece))) console.error(`amber-vale: missing ${piece} beside main.ts`);
+}
+const amberValeShots = ['1-cover.jpg', '2-map.jpg', '3-night-bridge.jpg', '4-quest.jpg'];
+for (const shot of amberValeShots) {
+  if (!existsSync(join(here, 'screenshots', shot))) console.error(`amber-vale: missing screenshots/${shot}`);
+}
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
