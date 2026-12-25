@@ -14,7 +14,7 @@ function surfaceY(x, z) {
   const bx = riverCenterX(10);
   if (Math.abs(z - 10) < 3.1 && Math.abs(x - bx) < 13.5) {
     const i = (x - bx) / 1.8;
-    return WATER_Y + 1.92 - Math.pow(Math.abs(i) / 7, 2) * 1.15;
+    return WATER_Y + 3.82 - Math.pow(Math.abs(i) / 7, 2) * 1.15 - i * 0.05;
   }
   return groundY(x, z);
 }
@@ -611,9 +611,12 @@ function buildDynamicMesh() {
     buildPersonFigure(b, n.x, surfaceY(n.x, n.z), n.z, n.yaw, n.coat, n.hat, n.phase, n.moving, n.style || {});
   buildHorseCart(b, cart.x, surfaceY(cart.x, cart.z) + 0.1, cart.z, cart.yaw, cart.spin, player.riding && player.moving);
   if (player.riding) {
-    const seatY = surfaceY(cart.x, cart.z) + 1.55;
-    buildPersonFigure(b, cart.x - Math.sin(cart.yaw) * 0.4, seatY, cart.z - Math.cos(cart.yaw) * 0.4,
-                      player.yaw, '#b85a24', '#e8cf8a', 0, false, { scarf: '#546e7a', hair: '#4e3826' });
+    // hips rest on the bench (bench top = surface + 2.0); seated pose
+    // puts thighs forward and boots on the footboard, hands to the reins
+    const seatY = surfaceY(cart.x, cart.z) + 1.02;
+    buildPersonFigure(b, cart.x + Math.sin(cart.yaw) * 1.05, seatY, cart.z + Math.cos(cart.yaw) * 1.05,
+                      player.yaw, '#b85a24', '#e8cf8a', 0, false,
+                      { scarf: '#546e7a', hair: '#4e3826', seated: true });
   } else {
     buildPersonFigure(b, player.x, surfaceY(player.x, player.z), player.z,
                       player.yaw, '#b85a24', '#e8cf8a', player.phase, player.moving, { scarf: '#546e7a', hair: '#4e3826' });
@@ -795,7 +798,7 @@ function stageShot(name) {
     player.x = valley.bridge.x - 2; player.z = valley.bridge.z; player.yaw = Math.PI / 2;
     player.riding = true;
     cart.x = player.x; cart.z = player.z; cart.yaw = player.yaw;
-    camera.yaw = -2.5; camera.pitch = 0.12; camera.dist = 25;
+    camera.yaw = -2.44; camera.pitch = 0.18; camera.dist = 24;
     state.errand = 3; refreshQuestCard();
   } else if (name === 'quest') {
     state.errand = 1; state.herbs = 2;

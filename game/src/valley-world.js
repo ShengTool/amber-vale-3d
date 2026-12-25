@@ -261,9 +261,19 @@ function buildHouse(b, x, z, yaw, w, d, wallH, wall, roof, variant = 0) {
     b.mat(MAT.GLASS);
     boxAt(-w / 5, topY + wallH * 0.34, d / 4 + 0.88, 0.3, 0.36, 0.06, C('#ffd98a'), 1);
   }
+  // gable bargeboards + king post on both ends
+  b.mat(MAT.WOOD);
+  for (const sx of [-1, 1]) {
+    b.beam(L(sx * (w / 2 + 0.58), topY + 0.05, -d / 2 - 0.58), L(sx * (w / 2 + 0.58), topY + wallH * 0.74, 0), 0.09, C(PALETTE.timber));
+    b.beam(L(sx * (w / 2 + 0.58), topY + 0.05, d / 2 + 0.58), L(sx * (w / 2 + 0.58), topY + wallH * 0.74, 0), 0.09, C(PALETTE.timber));
+    b.box(...(() => { const q = L(sx * (w / 2 + 0.04), topY + wallH * 0.3, 0); return [q[0], q[1], q[2]]; })(),
+          0.09, wallH * 0.3, 0.09, C(PALETTE.timber), yaw);
+  }
   b.mat(0);
   // plank door, stone step, lantern, house number board
   b.mat(MAT.WOOD);
+  boxAt(0, 1.36, d / 2 + 0.04, 0.68, 1.14, 0.07, C(PALETTE.cream));    // door frame
+  boxAt(0, 2.56, d / 2 + 0.06, 0.72, 0.1, 0.1, C(PALETTE.timber));     // lintel
   boxAt(0, 1.32, d / 2 + 0.07, 0.55, 1.06, 0.09, C(PALETTE.timber));
   for (const px of [-0.34, 0, 0.34]) boxAt(px, 1.32, d / 2 + 0.13, 0.035, 1.0, 0.03, C(PALETTE.woodDark));
   b.mat(MAT.METAL); boxAt(0.38, 1.3, d / 2 + 0.18, 0.07, 0.07, 0.07, C('#3d342a'));
@@ -288,6 +298,9 @@ function buildHouse(b, x, z, yaw, w, d, wallH, wall, roof, variant = 0) {
       const sp = L(lx + sx * 0.78, ly, lz + 0.02);
       b.box(sp[0], sp[1], sp[2], 0.24, 0.6, 0.06, C(shutterCols[variant % 4]), faceYaw);
     }
+    const sill = L(lx, ly - 0.68, lz + 0.14);                          // stone sill
+    b.mat(MAT.STONE); b.box(sill[0], sill[1], sill[2], 0.6, 0.07, 0.16, C(PALETTE.stone), faceYaw);
+    b.mat(MAT.WOOD);
     const fb = L(lx, ly - 0.78, lz + 0.22);
     b.box(fb[0], fb[1], fb[2], 0.58, 0.16, 0.2, C(PALETTE.woodDark), faceYaw);
     for (let i = -2; i <= 2; i++) {
@@ -300,6 +313,25 @@ function buildHouse(b, x, z, yaw, w, d, wallH, wall, roof, variant = 0) {
   windowAt(-w / 4 - 0.45, wallH * 0.62, d / 2 + 0.05, yaw);
   windowAt(w / 4 + 0.45, wallH * 0.62, d / 2 + 0.05, yaw);
   windowAt(-w / 4, wallH * 0.62, -d / 2 - 0.05, yaw + Math.PI);
+  windowAt(w / 4, wallH * 0.62, -d / 2 - 0.05, yaw + Math.PI);
+  // stepping-stone path to the door + flower bed and bushes along the front
+  b.mat(MAT.STONE);
+  for (let i = 0; i < 4; i++) {
+    const q = L((i % 2 ? 0.28 : -0.28), 0, d / 2 + 1.3 + i * 0.95);
+    b.disc(q[0], groundY(q[0], q[2]) + 0.07, q[2], 0.52, shadeColor(PALETTE.stone, 0.95 + i * 0.03), 1, 0.8);
+  }
+  b.mat(0);
+  for (const sx of [-1, 1]) {
+    const q = L(sx * (w / 2 - 0.7), 0, d / 2 + 0.75);
+    const gy = groundY(q[0], q[2]);
+    b.mat(MAT.FOLIAGE);
+    b.blob(q[0], gy + 0.5, q[2], 0.72, C(sx < 0 ? PALETTE.leaf2 : '#7d9a58'), 0.78, 0, 1, variant + sx);
+    b.blob(q[0] + 0.45, gy + 0.38, q[2] + 0.25, 0.48, shadeColor(PALETTE.leaf, 1.08), 0.8, 0, 1, variant - sx);
+    for (let i = 0; i < 5; i++)
+      b.blob(q[0] + (i - 2) * 0.3, gy + 0.82 + (i % 2) * 0.16, q[2] + 0.42, 0.1,
+             C(['#c96f6a', '#e3b34e', '#e9dcbc'][(i + variant) % 3]), 0.85, 0, 1, i);
+    b.mat(0);
+  }
   // chimney with cap and clay pot; remember it for smoke
   const chimX = w / 4;
   b.mat(MAT.STONE);
@@ -355,19 +387,31 @@ function buildFence(b, x1, z1, x2, z2) {
 function buildTree(b, x, z, s, pine) {
   const y = groundY(x, z) - 0.2;
   buildGroundPatch(b, x, z, 1.5 * s, shadeColor('#4d6b38', 0.9), 0.9);
-  b.mat(MAT.BARK); b.cylinder(x, y, z, 0.3 * s, 1.7 * s, C(PALETTE.trunk), 7, 0.17 * s); b.mat(0);
+  b.mat(MAT.BARK); b.cylinder(x, y, z, 0.3 * s, 1.7 * s, C(PALETTE.trunk), 7, 0.17 * s);
+  for (let i = 0; i < 4; i++) {                                        // root flares
+    const a = i * 1.71 + x * 0.37 + z * 0.53;
+    b.beam([x, y + 0.55 * s, z], [x + Math.cos(a) * 0.85 * s, y + 0.02, z + Math.sin(a) * 0.85 * s],
+           0.11 * s, shadeColor(PALETTE.trunk, 0.9));
+  }
+  b.mat(0);
   const seed = rng() * 10;
   if (pine) {
     const tiers = [[1.85, 0.85, 2.3], [1.45, 1.95, 2.05], [1.02, 2.95, 1.8], [0.55, 3.85, 1.45]];
     b.mat(MAT.FOLIAGE);
-    tiers.forEach(([r, hgt, hh], i) =>
-      b.cone(x, y + hgt * s, z, r * s, hh * s, shadeColor(PALETTE.pine, 0.92 + i * 0.09), 8));
+    tiers.forEach(([r, hgt, hh], i) => {
+      b.cone(x, y + hgt * s, z, r * s, hh * s, shadeColor(PALETTE.pine, 0.92 + i * 0.09), 9);
+      if (i < 3)  // drooping skirt under each tier
+        b.cone(x, y + (hgt - 0.28) * s, z, r * 1.06 * s, 0.55 * s, shadeColor(PALETTE.pine, 0.82 + i * 0.07), 9);
+    });
   } else {
     const autumn = rng() > 0.87;
     const base = autumn ? (rng() > 0.5 ? '#b5763a' : '#a85f36') : (rng() > 0.5 ? PALETTE.leaf : PALETTE.leaf2);
     b.mat(MAT.BARK);
-    for (const [dx, dz, a] of [[0.8, 0.2, 0.7], [-0.7, 0.4, 2.4], [0.1, -0.8, 4.2]])
+    for (const [dx, dz] of [[0.8, 0.2], [-0.7, 0.4], [0.1, -0.8], [-0.45, -0.55], [0.55, 0.75]]) {
       b.beam([x, y + 1.45 * s, z], [x + dx * s, y + 2.3 * s, z + dz * s], 0.11 * s, C(PALETTE.trunk));
+      b.beam([x + dx * s, y + 2.3 * s, z + dz * s],
+             [x + dx * 1.45 * s, y + 2.95 * s, z + dz * 1.45 * s], 0.06 * s, shadeColor(PALETTE.trunk, 0.94));
+    }
     b.mat(MAT.FOLIAGE);
     b.blob(x, y + 3.15 * s, z, 1.75 * s, C(base), 0.88, 0, 1, seed);
     b.blob(x + 1.05 * s, y + 2.55 * s, z + 0.45 * s, 1.15 * s, shadeColor(base, 1.13), 0.85, 0, 1, seed + 2);
@@ -375,6 +419,13 @@ function buildTree(b, x, z, s, pine) {
     b.blob(x + 0.25 * s, y + 4.05 * s, z - 0.2 * s, 1.0 * s, shadeColor(base, 1.2), 0.82, 0, 1, seed + 6);
     b.blob(x - 0.55 * s, y + 3.6 * s, z + 0.75 * s, 0.78 * s, shadeColor(base, 1.08), 0.85, 0, 1, seed + 8);
     b.blob(x + 0.85 * s, y + 3.45 * s, z - 0.65 * s, 0.72 * s, shadeColor(base, 0.9), 0.85, 0, 1, seed + 10);
+    // outer leaf clusters: darker underside, sunlit tips, autumn flecks
+    for (let i = 0; i < 6; i++) {
+      const a = seed + i * 1.047, rr = (1.25 + (i % 3) * 0.22) * s;
+      const fleck = autumn && i % 2 ? '#c98a4a' : null;
+      b.blob(x + Math.cos(a) * rr, y + (2.75 + (i % 3) * 0.42) * s, z + Math.sin(a) * rr,
+             0.52 * s, fleck ? C(fleck) : shadeColor(base, 0.86 + (i % 3) * 0.14), 0.84, 0, 1, seed + i * 3);
+    }
     if (rng() > 0.55)  // orchard fruit dots
       for (let i = 0; i < 7; i++) {
         const a = rng() * Math.PI * 2;
@@ -827,31 +878,66 @@ function buildDockAndBridge(b) {
   b.mat(0);
   // arched plank bridge where the village road crosses the river
   const bz = 10, bx = riverCenterX(bz);
-  const deckY = (i) => WATER_Y + 1.75 - Math.pow(Math.abs(i) / 7, 2) * 1.15;
-  for (const sz of [-2.45, 2.45]) {                                 // stone abutments
+  // Asymmetric arch: the west bank (ground ~3.4) sits higher than the
+  // east (~3.0), so the deck tilts gently down eastward and both ends
+  // land level with their banks instead of burying into the slopes.
+  const deckY = (i) => WATER_Y + 3.65 - Math.pow(Math.abs(i) / 7, 2) * 1.15 - i * 0.05;
+  // Stone abutments sit BELOW the deck ends (deck top at the ends is
+  // level with each bank) so nothing pokes through the
+  // walking surface, with a
+  // stepped second course and plank approach ramps down to each bank.
+  for (const sx of [-1, 1]) {
     b.mat(MAT.STONE);
-    b.box(bx - 13.5, WATER_Y + 0.4, bz + sz * 0.55, 2.2, 1.5, 1.6, C(PALETTE.stone), 0.15);
-    b.box(bx + 13.5, WATER_Y + 0.4, bz + sz * 0.55, 2.2, 1.5, 1.6, C(PALETTE.stone), -0.1);
+    const abutTop = sx < 0 ? 3.18 : 2.42;                            // just under each deck end
+    b.box(bx + sx * 13.6, abutTop - 1.6, bz, 2.3, 1.6, 2.75, C(PALETTE.stone), sx * 0.04);
+    b.box(bx + sx * 15.6, abutTop - 1.85, bz, 1.7, 1.35, 2.5, shadeColor(PALETTE.stone, 0.92), -sx * 0.05);
+    b.mat(0);
+    const endY = deckY(7 * sx) + 0.17;                               // deck-end top
+    const bankX = bx + sx * 19.5;
+    const bankY = Math.max(groundY(bankX, bz - 2), groundY(bankX, bz + 2), groundY(bankX, bz)) + 0.06;
+    const rampTopY = Math.max(endY, bankY);
+    b.mat(MAT.WOOD);
+    for (let i = 0; i < 5; i++) {                                    // stepped plank ramp
+      const t0 = i / 5, t1 = (i + 1) / 5;
+      const x0 = bx + sx * (12.6 + 6.9 * t0), x1 = bx + sx * (12.6 + 6.9 * t1);
+      const y0 = endY + (rampTopY - endY) * t0, y1 = endY + (rampTopY - endY) * t1;
+      b.quad([x0, y0, bz - 2.6], [x0, y0, bz + 2.6], [x1, y1, bz + 2.6], [x1, y1, bz - 2.6],
+             C(i % 2 ? PALETTE.wood : '#a97e50'));
+      for (const sz of [-2.6, 2.6])                                  // ramp side skirts to ground
+        b.quad([x0, y0, bz + sz], [x1, y1, bz + sz],
+               [x1, groundY(x1, bz + sz) - 0.3, bz + sz], [x0, groundY(x0, bz + sz) - 0.3, bz + sz],
+               shadeColor(PALETTE.woodDark, 0.9));
+    }
     b.mat(0);
   }
   let prevRail = null;
   for (let i = -7; i <= 7; i++) {
     const x = bx + i * 1.8, y = deckY(i);
     b.mat(MAT.WOOD); b.box(x, y, bz, 0.94, 0.17, 2.6, C(i % 2 ? PALETTE.wood : '#a97e50'));
-    for (const sz of [-2.4, 2.4]) {
-      b.box(x, y + 0.62, bz + sz, 0.11, 0.62, 0.11, C(PALETTE.timber));
-      b.blob(x, y + 1.32, bz + sz, 0.13, C(PALETTE.woodDark), 0.85, 0, 1, i);
+    for (const sz of [-2.52, 2.52])                                  // edge curb the wheels clear
+      b.box(x, y + 0.24, bz + sz, 0.94, 0.09, 0.14, C(PALETTE.woodDark));
+    if (prevRail) for (const sz of [-2.15, 2.15])                     // stringers under the deck
+      b.beam([prevRail[0], prevRail[1] - 0.34, bz + sz], [x, y - 0.34, bz + sz], 0.16, C(PALETTE.timber));
+    for (const sz of [-2.52, 2.52]) {
+      b.box(x, y + 0.75, bz + sz, 0.11, 0.55, 0.11, C(PALETTE.timber));
+      b.blob(x, y + 1.38, bz + sz, 0.13, C(PALETTE.woodDark), 0.85, 0, 1, i);
     }
-    if (prevRail) for (const sz of [-2.4, 2.4]) {
+    if (prevRail) for (const sz of [-2.52, 2.52]) {
       b.beam([prevRail[0], prevRail[1] + 1.22, bz + sz], [x, y + 1.22, bz + sz], 0.075, C(PALETTE.woodDark));
       b.beam([prevRail[0], prevRail[1] + 0.66, bz + sz], [x, y + 0.66, bz + sz], 0.055, C(PALETTE.wood));
     }
     prevRail = [x, y];
   }
-  for (const sx of [-8.5, 0, 8.5]) for (const sz of [-2.15, 2.15]) {  // trestle piers + braces
-    b.mat(MAT.WOOD); b.cylinder(bx + sx, WATER_Y - 1.6, bz + sz, 0.24, 3.6, C(PALETTE.woodDark), 7);
-    b.beam([bx + sx, WATER_Y - 0.6, bz + sz], [bx + sx + (sx < 0 ? 2.6 : -2.6), deckY(Math.round(sx / 1.8)) - 0.3, bz + sz],
-           0.09, C(PALETTE.timber));
+  for (const sx of [-8.5, 0, 8.5]) {                                 // trestle piers + braces
+    const topY = deckY(Math.round(sx / 1.8)) - 0.42;                 // meets the stringers
+    b.mat(MAT.WOOD);
+    b.beam([bx + sx, topY, bz - 2.5], [bx + sx, topY, bz + 2.5], 0.17, C(PALETTE.timber)); // crossbeam
+    for (const sz of [-2.15, 2.15]) {
+      b.cylinder(bx + sx, WATER_Y - 1.7, bz + sz, 0.25, topY - WATER_Y + 1.7, C(PALETTE.woodDark), 7);
+      b.beam([bx + sx, WATER_Y - 0.5, bz + sz],
+             [bx + sx + (sx < 0 ? 2.4 : sx > 0 ? -2.4 : 2.4), deckY(Math.round((sx + (sx < 0 ? 2.4 : -2.4)) / 1.8)) - 0.45, bz + sz],
+             0.09, C(PALETTE.timber));
+    }
   }
   b.mat(0);
   buildLampPost(b, bx - 14.5, bz - 4.5); buildLampPost(b, bx + 14.5, bz + 4.5);
@@ -1053,18 +1139,21 @@ function scatterNature(b) {
   /* Ground detail: grass tufts and wildflowers, denser near roads and
      landmarks where the camera actually looks. */
   let tufts = 0; guard = 0;
-  while (tufts < 4200 && guard++ < 30000) {
+  while (tufts < 6800 && guard++ < 46000) {
     const near = LANDMARKS[(rng() * LANDMARKS.length) | 0];
     const x = rng() > 0.45 ? near.x + (rng() * 2 - 1) * 34 : (rng() * 2 - 1) * (WORLD.x - 10);
     const z = rng() > 0.45 ? near.z + (rng() * 2 - 1) * 30 : (rng() * 2 - 1) * (WORLD.z - 10);
     const h = terrainHeight(x, z);
     if (h < WATER_Y + 0.45 || h > 13 || distToRoad(x, z) < 2.6 || distToRiver(x, z) < 8.4) continue;
-    const s = 0.34 + rng() * 0.34;
-    const gcol = C(rng() > 0.5 ? '#6d8f4e' : '#7d9a58');
+    const s = 0.32 + rng() * 0.3;
+    const gcols = ['#6d8f4e', '#7d9a58', '#5f8145', '#87a05e', '#74955a'];
     b.mat(MAT.FOLIAGE);
-    for (let bl = 0; bl < 4; bl++)
-      b.blade(x + (rng() - 0.5) * 0.4, h + 0.02, z + (rng() - 0.5) * 0.4,
-              s * (0.8 + rng() * 0.5), 0.12 + rng() * 0.16, rng() * Math.PI * 2, gcol);
+    for (let bl = 0; bl < 7; bl++)
+      b.blade(x + (rng() - 0.5) * 0.55, h + 0.02, z + (rng() - 0.5) * 0.55,
+              s * (0.7 + rng() * 0.55), 0.1 + rng() * 0.22, rng() * Math.PI * 2,
+              C(gcols[(rng() * gcols.length) | 0]));
+    if (rng() > 0.82)  // clover / moss patch at the tuft base
+      b.disc(x, h + 0.045, z, 0.55 + rng() * 0.4, C(rng() > 0.5 ? '#5c7a42' : '#6d8f4e'), 0.85, 0.85);
     if (rng() > 0.72) {
       b.blade(x + 0.22, h + 0.02, z + 0.14, s * 1.15, 0.08, rng() * 6.28, C('#87a05e'));
       b.mat(0);
@@ -1191,12 +1280,16 @@ function buildPersonFigure(b, x, y, z, yaw, coat, hat, walkPhase, moving, opts =
     const stride = moving ? Math.sin(ph) * 0.42 : side * 0.05;
     const lift = moving ? Math.max(0, Math.cos(ph)) * 0.22 : 0;
     const hip = L(side * 0.17, hipY, 0);
-    const knee = L(side * 0.18, 0.55 + lift * 0.5, stride * 0.55);
-    const foot = L(side * 0.18, 0.1 + lift, stride);
+    // seated on the cart bench: thighs forward, shins down to the footboard
+    const knee = opts.seated ? L(side * 0.2, hipY - 0.08, 0.58)
+                             : L(side * 0.18, 0.55 + lift * 0.5, stride * 0.55);
+    const foot = opts.seated ? L(side * 0.2, hipY - 0.52, 0.62)
+                             : L(side * 0.18, 0.1 + lift, stride);
     b.mat(MAT.CLOTH);
     b.beam(hip, knee, 0.145, trousers);
     b.beam(knee, foot, 0.12, trousers);
-    const toe = L(side * 0.18, 0.09 + lift, stride + 0.24);
+    const toe = opts.seated ? L(side * 0.2, hipY - 0.54, 0.88)
+                            : L(side * 0.18, 0.09 + lift, stride + 0.24);
     b.mat(MAT.LEATHER); b.beam(foot, toe, 0.13, C('#4a3421'));                                   // boot
     b.mat(0);
   }
@@ -1214,6 +1307,19 @@ function buildPersonFigure(b, x, y, z, yaw, coat, hat, walkPhase, moving, opts =
     b.box(ap[0], ap[1], ap[2], 0.3, 0.52, 0.06, C('#f0e6cf'), yaw);
   }
   b.cylinder(x, y + hipY + 0.88, z, 0.27, 0.2, C(opts.scarf || '#c96f4a'), 8, 0.24); // scarf
+  const scarfTail = L(0.14, hipY + 0.62, 0.34);                      // scarf tail down the chest
+  b.box(scarfTail[0], scarfTail[1], scarfTail[2], 0.11, 0.3, 0.05, shadeColor(opts.scarf || '#c96f4a', 0.92), yaw);
+  for (let i = 0; i < 3; i++) {                                      // coat buttons
+    const btn = L(-0.13, hipY + 0.66 - i * 0.24, 0.37);
+    b.mat(MAT.METAL); b.blob(btn[0], btn[1], btn[2], 0.045, C('#d9a441'), 0.8, 0, 1, i);
+  }
+  b.mat(MAT.CLOTH);
+  if (!opts.dress) {                                                 // coat tails behind
+    const tail = L(0, hipY - 0.22, -0.36);
+    b.box(tail[0], tail[1], tail[2], 0.3, 0.42, 0.07, shadeColor(coat, 0.88), yaw);
+  } else {                                                           // dress hem band
+    b.cylinder(x, y + 0.6 + bob, z, 0.63, 0.14, shadeColor(coat, 0.8), 9, 0.58);
+  }
   // satchel on the back with a strap across the chest
   const pack = L(0, hipY + 0.42, -0.42);
   b.mat(MAT.LEATHER);
@@ -1225,11 +1331,15 @@ function buildPersonFigure(b, x, y, z, yaw, coat, hat, walkPhase, moving, opts =
     const ph = walkPhase + (side > 0 ? 0 : Math.PI);
     const swing = moving ? Math.sin(ph) * 0.4 : Math.sin(walkPhase * 0.4 + side) * 0.04;
     const shoulder = L(side * 0.42, hipY + 0.78, 0);
-    const elbow = L(side * 0.52, hipY + 0.36, swing * 0.55);
-    const hand = L(side * 0.5, hipY - 0.02, swing);
+    // seated: arms reach forward to the reins
+    const elbow = opts.seated ? L(side * 0.48, hipY + 0.42, 0.34)
+                              : L(side * 0.52, hipY + 0.36, swing * 0.55);
+    const hand = opts.seated ? L(side * 0.34, hipY + 0.34, 0.78)
+                             : L(side * 0.5, hipY - 0.02, swing);
     b.mat(MAT.CLOTH);
     b.beam(shoulder, elbow, 0.125, shadeColor(coat, 0.94));
     b.beam(elbow, hand, 0.105, shadeColor(coat, 1.0));
+    b.beam(elbow, hand, 0.115, shadeColor(coat, 0.82));              // cuff hint at wrist end
     b.mat(0); b.blob(hand[0], hand[1], hand[2], 0.13, skin, 0.9, 0, 1, side);
   }
   // head: rounded, hair cap, nose, hat with band
@@ -1244,6 +1354,12 @@ function buildPersonFigure(b, x, y, z, yaw, coat, hat, walkPhase, moving, opts =
   const hairBack = L(0, hipY + 1.42, -0.1);
   b.mat(MAT.HAIR);
   b.blob(hairBack[0], hairBack[1], hairBack[2], 0.315, C(opts.hair || '#5d4230'), 0.92, 0, 1, 4);
+  for (const side of [-1, 1]) {                                      // hair side locks + cheeks
+    const lock = L(side * 0.29, hipY + 1.24, -0.02);
+    b.mat(MAT.HAIR); b.blob(lock[0], lock[1], lock[2], 0.13, C(opts.hair || '#5d4230'), 1.25, 0, 1, side);
+    const cheek = L(side * 0.19, hipY + 1.24, 0.24);
+    b.mat(0); b.blob(cheek[0], cheek[1], cheek[2], 0.07, C('#d99a76'), 0.8, 0, 1, side);
+  }
   if (opts.bun) {
     const bun = L(0, hipY + 1.62, -0.3);
     b.blob(bun[0], bun[1], bun[2], 0.17, C(opts.hair || '#5d4230'), 0.9, 0, 1, 1);
@@ -1359,19 +1475,26 @@ function buildHorseCart(b, x, y, z, yaw, wheelSpin, moving = false) {
   b.mat(MAT.WOOD);
   // true spoked wheels in the vertical plane, turning with travel
   for (const side of [-1, 1]) {
-    const hub = P(side * 1.24, 0.92, -0.25);
+    const hub = P(side * 1.24, 0.95, -0.25);
     const rimPts = [];
     for (let i = 0; i < 14; i++) {
       const a = wheelSpin + i / 14 * Math.PI * 2;
-      rimPts.push(P(side * 1.24, 0.92 + Math.sin(a) * 0.88, -0.25 + Math.cos(a) * 0.88));
+      rimPts.push(P(side * 1.24, 0.95 + Math.sin(a) * 0.86, -0.25 + Math.cos(a) * 0.86));
     }
     for (let i = 0; i < 14; i++)
       b.beam(rimPts[i], rimPts[(i + 1) % 14], 0.085, C('#5d4230'));
+    b.mat(MAT.METAL);                                                // iron tyre
+    for (let i = 0; i < 14; i++) {
+      const a1 = wheelSpin + i / 14 * Math.PI * 2, a2 = wheelSpin + (i + 1) / 14 * Math.PI * 2;
+      b.beam(P(side * 1.24, 0.95 + Math.sin(a1) * 0.9, -0.25 + Math.cos(a1) * 0.9),
+             P(side * 1.24, 0.95 + Math.sin(a2) * 0.9, -0.25 + Math.cos(a2) * 0.9), 0.04, C('#4a4038'));
+    }
+    b.mat(MAT.WOOD);
     for (let i = 0; i < 7; i++)
       b.beam(hub, rimPts[i * 2], 0.05, C(PALETTE.wood));
     b.blob(hub[0], hub[1], hub[2], 0.19, C(PALETTE.woodDark), 0.9, 0, 1, side);
   }
-  b.beam(P(-1.24, 0.92, -0.25), P(1.24, 0.92, -0.25), 0.09, C(PALETTE.timber)); // axle
+  b.beam(P(-1.24, 0.95, -0.25), P(1.24, 0.95, -0.25), 0.09, C(PALETTE.timber)); // axle
   // hanging lantern on a bracket
   b.mat(MAT.METAL); b.beam(P(1.05, 2.35, 1.45), P(1.3, 2.5, 1.7), 0.045, C('#4a4038'));
   p = P(1.32, 2.18, 1.72);
