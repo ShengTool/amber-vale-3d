@@ -16,6 +16,16 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// Hand-in entry check: confirm the game page and screenshots are present.
+{
+  const required = ['game/index.html', 'screenshots/1-cover.jpg', 'screenshots/2-map.jpg', 'screenshots/3-night-bridge.jpg', 'screenshots/4-quest.jpg'];
+  const missing = required.filter((p) => !existsSync(join(here, p)));
+  const shotCount = existsSync(join(here, 'screenshots'))
+    ? readdirSync(join(here, 'screenshots')).length : 0;
+  console.log(`amber-vale hand-in: ${shotCount} screenshot file(s) found`);
+  if (missing.length > 0) console.error('amber-vale hand-in missing:', missing.join(', '));
+}
+
 // Amber Vale hand-in sanity notes, written for this entry: the valley game
 // ships as four plain files under game/ (index.html, style.css and the three
 // scripts) plus four JPEG screenshots, so a missing piece is a packaging
