@@ -470,7 +470,7 @@ function buildDynamicMesh() {
   const b = new MeshBuilder();
   const t = state.time;
   // water: river ribbon + sea sheet, gently breathing colour
-  const waterCol = mixColor(hexColor('#2e5f6e'), hexColor('#477f8c'), (Math.sin(t * 0.7) + 1) / 2);
+  const waterCol = mixColor(hexColor('#1f5a6b'), hexColor('#3d8a96'), (Math.sin(t * 0.7) + 1) / 2);
   for (let z = -WORLD.z; z < WORLD.z; z += 7) {
     const x1 = riverCenterX(z), x2 = riverCenterX(z + 7);
     if (x1 > 112) continue;
@@ -608,8 +608,8 @@ function buildDynamicMesh() {
     for (const [lx, lz] of [[valley.bridge.x - 14.5, valley.bridge.z - 4.5],
                             [valley.bridge.x + 14.5, valley.bridge.z + 4.5],
                             [cart.x + Math.sin(cart.yaw) * 1.7, cart.z + Math.cos(cart.yaw) * 1.7]]) {
-      b.blob(lx, groundY(lx, lz) + 3.1, lz, 1.05, hexColor('#ffca7a'), 0.8, 0.6, 0.07 * state.night, 3);
-      b.disc(lx, groundY(lx, lz) + 0.12, lz, 2.6, hexColor('#e8b96a'), 0.2 * state.night);
+      b.blob(lx, groundY(lx, lz) + 3.1, lz, 1.5, hexColor('#ffca7a'), 0.8, 0.6, 0.1 * state.night, 3);
+      b.disc(lx, groundY(lx, lz) + 0.12, lz, 3.4, hexColor('#e8b96a'), 0.26 * state.night);
     }
   }
   // lighthouse beam at night: two long translucent wedges sweeping the bay
@@ -708,15 +708,15 @@ function cameraEye() {
     player.z + Math.cos(camera.yaw) * cp * camera.dist,
   ];
 }
-const DAY = {   // golden hour: warm horizon, soft blue zenith, blue-grey haze
-  sky: hexColor('#9dbec9'), fog: hexColor('#ccd8cb'), sun: [-0.68, 0.58, 0.36],
-  sunCol: [1.08, 0.85, 0.57], skyCol: [0.46, 0.52, 0.56], groundCol: [0.3, 0.31, 0.2],
-  horizon: hexColor('#f6e0b0'), zenith: hexColor('#3e7ca4'),
+const DAY = {   // golden hour: amber horizon, clear blue zenith, warm haze
+  sky: hexColor('#8fb8c9'), fog: hexColor('#d9e0c2'), sun: [-0.72, 0.5, 0.34],
+  sunCol: [1.22, 0.92, 0.58], skyCol: [0.5, 0.58, 0.64], groundCol: [0.34, 0.34, 0.2],
+  horizon: hexColor('#f3cd96'), zenith: hexColor('#2568a8'),
 };
-const NIGHT = {
-  sky: hexColor('#1d2433'), fog: hexColor('#26303f'), sun: [-0.5, 0.75, -0.45],
-  sunCol: [0.34, 0.42, 0.58], skyCol: [0.22, 0.27, 0.37], groundCol: [0.12, 0.13, 0.15],
-  horizon: hexColor('#4a4250'), zenith: hexColor('#141c2c'),
+const NIGHT = {   // readable twilight, not murk: dusk-warm horizon, moonlit blue
+  sky: hexColor('#2b3550'), fog: hexColor('#414d63'), sun: [-0.5, 0.75, -0.45],
+  sunCol: [0.5, 0.58, 0.78], skyCol: [0.34, 0.4, 0.54], groundCol: [0.2, 0.21, 0.22],
+  horizon: hexColor('#8a5f52'), zenith: hexColor('#1a2745'),
 };
 let lastTime = performance.now();
 function frame(now) {
@@ -736,7 +736,7 @@ function frame(now) {
     [lerp(DAY.sun[0], NIGHT.sun[0], n), lerp(DAY.sun[1], NIGHT.sun[1], n), lerp(DAY.sun[2], NIGHT.sun[2], n)],
     lerpColor(DAY.sunCol, NIGHT.sunCol, n), lerpColor(DAY.skyCol, NIGHT.skyCol, n),
     lerpColor(DAY.groundCol, NIGHT.groundCol, n), lerpColor(DAY.fog, NIGHT.fog, n),
-    72, 345, n);
+    110, 1250, n);
   const eye = cameraEye();
   const target = [player.x, groundY(player.x, player.z) + 2.4, player.z];
   const vp = mat4Multiply(mat4Perspective(0.62, aspect, 0.5, 900), mat4LookAt(eye, target, [0, 1, 0]));
@@ -744,7 +744,7 @@ function frame(now) {
   const sunDir = [lerp(DAY.sun[0], NIGHT.sun[0], n), lerp(DAY.sun[1], NIGHT.sun[1], n), lerp(DAY.sun[2], NIGHT.sun[2], n)];
   renderer.renderShadowMap([staticMesh, dyn],
     [player.x, groundY(player.x, player.z), player.z], sunDir, 78);
-  renderer.setShadowStrength(0.62 * (1 - n));
+  renderer.setShadowStrength(0.7 * (1 - n * 0.55));
   renderer.resize();
   renderer.setSky(eye, lerpColor(DAY.horizon, NIGHT.horizon, n),
                   lerpColor(DAY.zenith, NIGHT.zenith, n));
@@ -763,9 +763,9 @@ function stageShot(name) {
   if (name === 'cover') {
     // On the farm road south of Emberwick, looking north-west across the
     // town to the mill, the falls and the snow peaks; cart in the foreground.
-    player.x = valley.bridge.x - 17; player.z = valley.bridge.z + 3.4; player.yaw = 1.85;
-    cart.x = valley.bridge.x - 20.5; cart.z = valley.bridge.z + 0.5; cart.yaw = 1.62;
-    camera.yaw = 2.18; camera.pitch = 0.1; camera.dist = 34;
+    player.x = valley.bridge.x - 15.5; player.z = valley.bridge.z + 2.6; player.yaw = 1.95;
+    cart.x = valley.bridge.x - 18.6; cart.z = valley.bridge.z - 0.6; cart.yaw = 1.7;
+    camera.yaw = 2.3; camera.pitch = 0.15; camera.dist = 27;
     state.route = { x: landmark('mill').x, z: landmark('mill').z };
   } else if (name === 'map') {
     player.x = valley.bridge.x - 17; player.z = valley.bridge.z + 3.4; player.yaw = 1.85;
@@ -775,12 +775,12 @@ function stageShot(name) {
     toggleMap();
   } else if (name === 'night') {
     // Twilight crossing: cart mid-bridge, lamps lit, lighthouse beam sweeping.
-    state.night = state.nightTarget = 0.82;
+    state.night = state.nightTarget = 0.74;
     document.getElementById('daynight').textContent = '☾ Night';
     player.x = valley.bridge.x - 2; player.z = valley.bridge.z; player.yaw = Math.PI / 2;
     player.riding = true;
     cart.x = player.x; cart.z = player.z; cart.yaw = player.yaw;
-    camera.yaw = -2.62; camera.pitch = 0.17; camera.dist = 27;
+    camera.yaw = -2.5; camera.pitch = 0.2; camera.dist = 23;
     state.errand = 3; refreshQuestCard();
   } else if (name === 'quest') {
     state.errand = 1; state.herbs = 2;
@@ -790,7 +790,7 @@ function stageShot(name) {
     player.x = wren.x + 3.4; player.z = wren.z + 3.8;
     player.yaw = Math.atan2(wren.x - player.x, wren.z - player.z);
     wren.yaw = Math.atan2(player.x - wren.x, player.z - wren.z);
-    camera.yaw = player.yaw + Math.PI + 0.55; camera.pitch = 0.26; camera.dist = 16;
+    camera.yaw = player.yaw + Math.PI + 0.62; camera.pitch = 0.22; camera.dist = 14.5;
     state.dialogue = { name: wren.name, lines: ['Two sprigs already — the damp hollows are generous today. One more, courier, and the tincture is yours.'], i: 0, completes: false };
     showDialogue(); refreshQuestCard();
     state.place = "Herbalist's Camp"; state.placeTimer = 3;

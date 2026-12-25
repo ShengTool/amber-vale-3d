@@ -61,7 +61,7 @@ function terrainHeight(x, z) {
   const rimX = Math.max(0, Math.abs(x) - 118) / 57;
   const rimZ = Math.max(0, Math.abs(z) - 88) / 42;
   const rim = Math.max(rimX, rimZ);
-  h += rim * rim * 46 + rim * 6;
+  h += rim * rim * 21 + rim * 4;
   if (x < -128) h += (-128 - x) * 0.35;                    // falls cliff, west
   const sea = Math.max(0, x - 104) / 40;                   // sea shelf, east
   h = h * (1 - Math.min(1, sea)) + (-2.6) * Math.min(1, sea);
@@ -161,10 +161,11 @@ function terrainColor(x, z, h, slope) {
   const fine = 0.985 + Math.sin(x * 1.7 + z * 2.3) * 0.015;
   let c;
   if (h < WATER_Y + 0.35) c = mixColor(hexColor('#d6bd8d'), hexColor('#c2a678'), patch);
-  else if (h > 17) c = mixColor(hexColor('#e9e6dc'), hexColor('#f6f3ea'), patch);
-  else if (h > 12 || slope > 0.8) c = mixColor(hexColor('#8d9296'), hexColor('#7a8288'), patch);
-  else if (h > 8.5) c = mixColor(hexColor('#6d8a4e'), hexColor('#8d9296'), (h - 8.5) / 4);
-  else c = mixColor(hexColor('#55763c'), hexColor('#74954c'), patch);
+  else if (h > 38) c = mixColor(hexColor('#e9e6dc'), hexColor('#f6f3ea'), patch);
+  else if (slope > 1.15) c = mixColor(hexColor('#667885'), hexColor('#52636f'), patch);
+  else if (h > 13) c = mixColor(hexColor('#55763f'), hexColor('#6d7f57'), patch);
+  else if (h > 8.5) c = mixColor(hexColor('#5d7f45'), hexColor('#7d8b96'), (h - 8.5) / 5);
+  else c = mixColor(hexColor('#4c6e36'), hexColor('#6d9046'), patch);
   if (h > WATER_Y + 0.35 && h < 8.5) {
     const f = fieldColor(x, z);
     if (f && distToRoad(x, z) > 2.4 && distToRiver(x, z) > 9.5)
@@ -205,7 +206,7 @@ function buildTerrainMesh() {
 const PALETTE = {
   plaster: '#ecd9b4', plaster2: '#e3cda2', timber: '#6d4c33', roofRed: '#b05a3e',
   roofSlate: '#74808a', roofThatch: '#c9a862', stone: '#a39a8a', stoneDark: '#7e7565',
-  wood: '#966f47', woodDark: '#6d4c2e', leaf: '#527a42', leaf2: '#648a4c', pine: '#40634a',
+  wood: '#966f47', woodDark: '#6d4c2e', leaf: '#476f3a', leaf2: '#5b8143', pine: '#36593f',
   trunk: '#654630', cream: '#f4ead2', brick: '#b06647', amber: '#d98a3d',
 };
 const colliders = [];   // {x,z,r} circles the player and cart cannot enter
@@ -358,8 +359,12 @@ function buildLampPost(b, x, z) {
   b.cylinder(x, y, z, 0.16, 0.5, C(PALETTE.stoneDark), 7, 0.12);
   b.cylinder(x, y + 0.4, z, 0.075, 2.9, C('#4a4038'), 6);
   b.beam([x, y + 3.25, z], [x + 0.55, y + 3.45, z], 0.05, C('#4a4038'));
-  b.box(x + 0.62, y + 3.12, z, 0.24, 0.3, 0.24, C('#ffca7a'), 0, 1.4);
-  b.cone(x + 0.62, y + 3.42, z, 0.4, 0.34, C('#4a4038'), 4);
+  b.box(x + 0.62, y + 3.1, z, 0.2, 0.27, 0.2, C('#ffd98f'), 0, 1.5);
+  for (const [fx, fz] of [[-0.23,-0.23],[0.23,-0.23],[-0.23,0.23],[0.23,0.23]])
+    b.box(x + 0.62 + fx, y + 3.1, z + fz, 0.035, 0.34, 0.035, C('#3d342c'));
+  b.box(x + 0.62, y + 3.42, z, 0.3, 0.05, 0.3, C('#3d342c'));
+  b.box(x + 0.62, y + 2.78, z, 0.28, 0.05, 0.28, C('#3d342c'));
+  b.cone(x + 0.62, y + 3.45, z, 0.44, 0.36, C('#4a4038'), 4);
   buildGroundPatch(b, x + 0.62, z, 1.15, shadeColor('#6d7a45', 1.02), 0.9);
 }
 
@@ -805,8 +810,12 @@ function buildCampAndFalls(b) {
     b.beam([c.x + 0.5 - Math.cos(a) * 0.55, cy + 0.16, c.z + 3.6 - Math.sin(a) * 0.55],
            [c.x + 0.5 + Math.cos(a) * 0.55, cy + 0.36, c.z + 3.6 + Math.sin(a) * 0.55], 0.11, C(PALETTE.woodDark));
   }
-  b.cone(c.x + 0.5, cy + 0.4, c.z + 3.6, 0.55, 1.15, C('#e08a3c'), 6, 1.6);
-  b.cone(c.x + 0.5, cy + 0.55, c.z + 3.6, 0.34, 0.85, C('#f5c04e'), 6, 1.8);
+  b.blob(c.x + 0.5, cy + 0.62, c.z + 3.6, 0.42, C('#d96f2e'), 1.5, 1.5, 0.92, 3);
+  b.blob(c.x + 0.42, cy + 0.95, c.z + 3.55, 0.27, C('#eda83e'), 1.7, 1.7, 0.95, 5);
+  b.blob(c.x + 0.55, cy + 1.28, c.z + 3.66, 0.15, C('#f7d774'), 1.9, 1.9, 0.95, 7);
+  for (let i = 0; i < 6; i++)
+    b.blob(c.x + 0.5 + Math.sin(i * 2.4) * 0.4, cy + 0.34, c.z + 3.6 + Math.cos(i * 2.4) * 0.4,
+           0.09, C('#c9541e'), 0.7, 1.4, 1, i);
   for (const [dx, dz, yaw] of [[-1.8, 4.6, 0.4], [2.8, 4.4, -0.5]]) {  // log benches on stump legs
     const x = c.x + dx, z = c.z + dz;
     const ends = [-1, 1].map((sgn) => {
@@ -937,12 +946,12 @@ function buildDistantPeaks(b) {
     [220, 290, 140, 92], [340, 120, 130, 84], [360, -130, 135, 96],
   ];
   peaks.forEach(([x0, z0, r0, h0], i) => { let r = r0;
-    const x = x0 * 1.65, z = z0 * 1.65, h = h0 * 0.42; r = r * 0.62;
-    const rock = shadeColor('#9fb0ba', 0.96 + (i % 3) * 0.06);
+    const x = x0 * 2.3, z = z0 * 2.3, h = h0 * 0.5; r = r * 0.72;
+    const rock = shadeColor('#6d879c', 0.96 + (i % 3) * 0.06);
     b.cone(x, -14, z, r, h, rock, 7);
-    b.cone(x + r * 0.34, -14, z + r * 0.2, r * 0.55, h * 0.62, shadeColor('#93a5b0', 0.96), 6);
-    b.cone(x, -14 + h * 0.62, z, r * 0.4, h * 0.38, C('#eef0ea'), 7);   // snow cap
-    b.cone(x + r * 0.34, -14 + h * 0.4, z + r * 0.2, r * 0.2, h * 0.22, C('#e6eae4'), 6);
+    b.cone(x + r * 0.34, -14, z + r * 0.2, r * 0.55, h * 0.62, shadeColor('#718da3', 0.96), 6);
+    b.cone(x, -14 + h * 0.72, z, r * 0.3, h * 0.28, C('#f4f1e8'), 7);   // snow cap
+    b.cone(x + r * 0.34, -14 + h * 0.48, z + r * 0.2, r * 0.14, h * 0.14, C('#e6eae4'), 6);
   });
 }
 /* Hedgerows around the patchwork fields. */

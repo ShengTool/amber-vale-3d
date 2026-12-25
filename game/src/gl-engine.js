@@ -213,12 +213,14 @@ class ValleyRenderer {
       void main() {
         if (uSky > 0.5) {
           vec3 dir = normalize(vLocal);
-          float t = pow(clamp(dir.y, 0.0, 1.0), 0.24);
+          float t = pow(clamp(dir.y * 2.3, 0.0, 1.0), 0.62);
           vec3 col = mix(uHorizonCol, uZenithCol, t);
           float sunAmt = pow(clamp(dot(dir, normalize(uSunDir)), 0.0, 1.0), 42.0);
           col += uSunCol * sunAmt * (1.0 - uNight * 0.92) * 0.5;
           float haze = pow(1.0 - clamp(dir.y, 0.0, 1.0), 6.0);
-          col = mix(col, uFogCol, haze * 0.38);
+          col = mix(col, uFogCol, haze * 0.16);
+          float slum = dot(col, vec3(0.299, 0.587, 0.114));
+          col = mix(vec3(slum), col, 1.65);
           gl_FragColor = vec4(col, 1.0);
           return;
         }
