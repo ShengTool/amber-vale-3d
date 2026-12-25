@@ -196,20 +196,32 @@ class ValleyRenderer {
       attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aCol;
       attribute float aGlow; attribute float aAlpha;
       uniform mat4 uMVP; uniform mat4 uModel;
-      varying vec3 vCol; varying vec3 vNor; varying float vGlow; varying float vAlpha; varying float vDepth; varying vec3 vWorld; varying vec2 vClip;
+      varying vec3 vCol; varying vec3 vNor; varying float vGlow; varying float vAlpha; varying float vDepth; varying vec3 vWorld; varying vec2 vClip; varying vec3 vLocal;
       void main() {
         vec4 wp = uModel * vec4(aPos, 1.0);
         gl_Position = uMVP * wp;
         vNor = mat3(uModel) * aNor; vCol = aCol; vGlow = aGlow; vAlpha = aAlpha;
-        vDepth = gl_Position.w; vWorld = wp.xyz; vClip = gl_Position.xy / gl_Position.w;
+        vDepth = gl_Position.w; vWorld = wp.xyz; vClip = gl_Position.xy / gl_Position.w; vLocal = aPos * 0.001;
       }`;
     const fs = `
       precision mediump float;
-      varying vec3 vCol; varying vec3 vNor; varying float vGlow; varying float vAlpha; varying float vDepth; varying vec3 vWorld; varying vec2 vClip;
+      varying vec3 vCol; varying vec3 vNor; varying float vGlow; varying float vAlpha; varying float vDepth; varying vec3 vWorld; varying vec2 vClip; varying vec3 vLocal;
       uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uGroundCol;
       uniform vec3 uFogCol; uniform float uFogNear; uniform float uFogFar; uniform float uNight;
       uniform mat4 uLightVP; uniform sampler2D uShadowMap; uniform float uShadowStrength;
+      uniform float uSky; uniform vec3 uCamPos; uniform vec3 uHorizonCol; uniform vec3 uZenithCol;
       void main() {
+        if (uSky > 0.5) {
+          vec3 dir = normalize(vLocal);
+          float t = pow(clamp(dir.y, 0.0, 1.0), 0.24);
+          vec3 col = mix(uHorizonCol, uZenithCol, t);
+          float sunAmt = pow(clamp(dot(dir, normalize(uSunDir)), 0.0, 1.0), 42.0);
+          col += uSunCol * sunAmt * (1.0 - uNight * 0.92) * 0.5;
+          float haze = pow(1.0 - clamp(dir.y, 0.0, 1.0), 6.0);
+          col = mix(col, uFogCol, haze * 0.38);
+          gl_FragColor = vec4(col, 1.0);
+          return;
+        }
         vec3 n = normalize(vNor);
         float diff = pow(clamp(dot(n, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0), 1.6);  // wrap light: soft shadow sides
         vec3 hemi = mix(uGroundCol, uSkyCol, n.y * 0.5 + 0.5);
@@ -222,16 +234,16 @@ class ValleyRenderer {
             float lit = 0.0; vec2 texel = vec2(1.0 / 2048.0);
             for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
               lit += step(sc.z - bias, texture2D(uShadowMap, sc.xy + vec2(float(i), float(j)) * texel).r);
-            shadow = mix(1.0, lit / 9.0, uShadowStrength);
+            shadow = mix(1.0, lit / 9.0, uShadowStrength * (1.0 - smoothstep(55.0, 105.0, vDepth)));
           }
         }
         vec3 col = vCol * (hemi + uSunCol * diff * shadow);
         col += vec3(1.0, 0.72, 0.38) * vGlow * (0.16 + uNight * 0.75);
         col = pow(col * 1.12, vec3(0.94));   // gentle warm lift, no blown highlights
         float lum = dot(col, vec3(0.299, 0.587, 0.114));
-        col = mix(vec3(lum), col, 0.92);                       // tame saturation
+        col = mix(vec3(lum), col, 1.04);                       // rich but earthy
         col *= 1.0 - 0.16 * smoothstep(0.55, 1.25, length(vClip));  // soft vignette
-        float fog = smoothstep(uFogNear, uFogFar, vDepth);
+        float fog = smoothstep(uFogNear, uFogFar, vDepth) * (1.0 - clamp(vGlow - 0.35, 0.0, 1.0) * 0.8);
         col = mix(col, uFogCol, fog);
         gl_FragColor = vec4(col, vAlpha);
       }`;
@@ -247,7 +259,7 @@ class ValleyRenderer {
     this.loc = {};
     for (const name of ['aPos','aNor','aCol','aGlow','aAlpha'])
       this.loc[name] = gl.getAttribLocation(this.prog, name);
-    for (const name of ['uMVP','uModel','uSunDir','uSunCol','uSkyCol','uGroundCol','uFogCol','uFogNear','uFogFar','uNight','uLightVP','uShadowMap','uShadowStrength'])
+    for (const name of ['uMVP','uModel','uSunDir','uSunCol','uSkyCol','uGroundCol','uFogCol','uFogNear','uFogFar','uNight','uLightVP','uShadowMap','uShadowStrength','uSky','uCamPos','uHorizonCol','uZenithCol'])
       this.loc[name] = gl.getUniformLocation(this.prog, name);
     gl.enable(gl.DEPTH_TEST);
     this.initShadowMap();
@@ -309,6 +321,12 @@ class ValleyRenderer {
     gl.uniformMatrix4fv(this.loc.uLightVP, false, lightVP);
     return lightVP;
   }
+  setSky(camPos, horizon, zenith) {
+    const gl = this.gl;
+    gl.uniform3fv(this.loc.uCamPos, camPos);
+    gl.uniform3fv(this.loc.uHorizonCol, horizon);
+    gl.uniform3fv(this.loc.uZenithCol, zenith);
+  }
   setShadowStrength(v) { this.gl.uniform1f(this.loc.uShadowStrength, this.shadowOK ? v : 0); }
   dispose(mesh) { const gl = this.gl; for (const k of ['pos','nor','col','glow','alpha']) gl.deleteBuffer(mesh[k]); }
   resize() {
@@ -331,9 +349,11 @@ class ValleyRenderer {
     gl.uniform1f(this.loc.uFogNear, fogNear); gl.uniform1f(this.loc.uFogFar, fogFar);
     gl.uniform1f(this.loc.uNight, night);
   }
-  draw(mesh, vp, model, transparent = false) {
+  draw(mesh, vp, model, transparent = false, sky = false) {
     const gl = this.gl;
     if (transparent) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+    if (sky) gl.depthMask(false);
+    gl.uniform1f(this.loc.uSky, sky ? 1 : 0);
     gl.uniformMatrix4fv(this.loc.uMVP, false, vp);
     gl.uniformMatrix4fv(this.loc.uModel, false, model);
     const bind = (loc, buf, size) => {
@@ -344,5 +364,6 @@ class ValleyRenderer {
     bind(this.loc.aCol, mesh.col, 3); bind(this.loc.aGlow, mesh.glow, 1); bind(this.loc.aAlpha, mesh.alpha, 1);
     gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
     if (transparent) { gl.disable(gl.BLEND); gl.depthMask(true); }
+    if (sky) gl.depthMask(true);
   }
 }

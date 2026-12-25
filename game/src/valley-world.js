@@ -132,26 +132,50 @@ function buildGroundPatch(b, x, z, r, color, squashZ = 0.9) {
 
 /* Terrain colours: meadow patches, dry grass, sand, rock, snow on the rim.
    Large soft noise patches instead of per-cell checker jitter. */
+/* Patchwork fields: wheat, ploughed earth, flower meadow, pasture —
+   big soft-edged colour blocks that read from any hilltop. */
+const FIELDS = [
+  { x: -34, z: 66, rx: 26, rz: 17, col: '#c9a54e', stripe: '#b8943e' },   // barley by the farm
+  { x: -88, z: 34, rx: 24, rz: 15, col: '#8a6a4a', stripe: '#77573c' },   // ploughed
+  { x: -6, z: 34, rx: 22, rz: 14, col: '#7fa653', stripe: '#6f9447' },    // pasture
+  { x: 52, z: -34, rx: 20, rz: 26, col: '#c2a15c', stripe: '#ad8c48' },   // wheat east bank
+  { x: -70, z: -38, rx: 25, rz: 16, col: '#93a95c', stripe: '#829852' },  // hay meadow
+  { x: 8, z: 88, rx: 30, rz: 15, col: '#b5a05e', stripe: '#a18c4c' },     // south wheat
+  { x: -122, z: 96, rx: 22, rz: 14, col: '#7d9a52', stripe: '#6d8a46' },
+  { x: 66, z: 52, rx: 18, rz: 15, col: '#8fae5e', stripe: '#7d9c50' },
+];
+function fieldColor(x, z) {
+  for (const f of FIELDS) {
+    const d = ((x - f.x) / f.rx) ** 2 + ((z - f.z) / f.rz) ** 2;
+    if (d < 1) {
+      const stripe = Math.sin((x * 0.8 + z * 0.35) * 0.9) > 0 ? f.col : f.stripe;
+      const edge = Math.max(0, Math.min(1, (1 - Math.sqrt(d)) * 6));
+      return { col: hexColor(stripe), edge };
+    }
+  }
+  return null;
+}
 function terrainColor(x, z, h, slope) {
   const patch = (Math.sin(x * 0.055 + 2.1) * Math.cos(z * 0.048 - 0.7)
                + Math.sin((x - z) * 0.021) * 0.7 + 1.7) / 3.4;
   const fine = 0.985 + Math.sin(x * 1.7 + z * 2.3) * 0.015;
   let c;
-  if (h < WATER_Y + 0.35) c = mixColor(hexColor('#cdb488'), hexColor('#bfa678'), patch);
-  else if (h > 26) c = hexColor('#ece8de');
-  else if (h > 15 || slope > 0.85) c = mixColor(hexColor('#8d8172'), hexColor('#7a6f60'), patch);
-  else if (h > 9) c = mixColor(hexColor('#7d8f57'), hexColor('#8a7f72'), (h - 9) / 7);
-  else c = mixColor(hexColor('#5f7a45'), hexColor('#7f9455'), patch);
-  if (h > WATER_Y + 0.35 && h < 9 && patch > 0.78)               // dry meadow drifts
-    c = mixColor(c, hexColor('#a79a63'), (patch - 0.78) * 1.6);
-  const road = distToRoad(x, z);
-  if (road < 2.9 && h > WATER_Y + 0.3 && h < 12) {
-    const edge = Math.max(0, Math.min(1, (road - 1.55) / 1.35));
-    c = mixColor(mixColor(hexColor('#b5986c'), hexColor('#a98a5c'), patch), c, edge * edge);
+  if (h < WATER_Y + 0.35) c = mixColor(hexColor('#d6bd8d'), hexColor('#c2a678'), patch);
+  else if (h > 17) c = mixColor(hexColor('#e9e6dc'), hexColor('#f6f3ea'), patch);
+  else if (h > 12 || slope > 0.8) c = mixColor(hexColor('#8d9296'), hexColor('#7a8288'), patch);
+  else if (h > 8.5) c = mixColor(hexColor('#6d8a4e'), hexColor('#8d9296'), (h - 8.5) / 4);
+  else c = mixColor(hexColor('#55763c'), hexColor('#74954c'), patch);
+  if (h > WATER_Y + 0.35 && h < 8.5) {
+    const f = fieldColor(x, z);
+    if (f && distToRoad(x, z) > 2.4 && distToRiver(x, z) > 9.5)
+      c = mixColor(c, f.col, f.edge * 0.92);
+    else if (patch > 0.8) c = mixColor(c, hexColor('#a79a63'), (patch - 0.8) * 1.5);
   }
-  const field = Math.hypot(x + 34, z - 62);
-  if (field < 20 && h > 1.5 && h < 8 && Math.sin(x * 0.55) > 0.2)
-    c = mixColor(c, hexColor('#bb9a56'), 0.34);                  // barley stripes
+  const road = distToRoad(x, z);
+  if (road < 3.1 && h > WATER_Y + 0.3 && h < 12) {
+    const edge = Math.max(0, Math.min(1, (road - 1.7) / 1.4));
+    c = mixColor(mixColor(hexColor('#c2a26e'), hexColor('#ab8a58'), patch), c, edge * edge);
+  }
   return shadeColorArr(c, fine);
 }
 
@@ -310,8 +334,8 @@ function buildTree(b, x, z, s, pine) {
     tiers.forEach(([r, hgt, hh], i) =>
       b.cone(x, y + hgt * s, z, r * s, hh * s, shadeColor(PALETTE.pine, 0.92 + i * 0.09), 8));
   } else {
-    const autumn = rng() > 0.94;
-    const base = autumn ? '#a9743f' : (rng() > 0.5 ? PALETTE.leaf : PALETTE.leaf2);
+    const autumn = rng() > 0.87;
+    const base = autumn ? (rng() > 0.5 ? '#b5763a' : '#a85f36') : (rng() > 0.5 ? PALETTE.leaf : PALETTE.leaf2);
     for (const [dx, dz, a] of [[0.8, 0.2, 0.7], [-0.7, 0.4, 2.4], [0.1, -0.8, 4.2]])
       b.beam([x, y + 1.45 * s, z], [x + dx * s, y + 2.3 * s, z + dz * s], 0.11 * s, C(PALETTE.trunk));
     b.blob(x, y + 3.15 * s, z, 1.75 * s, C(base), 0.88, 0, 1, seed);
@@ -423,6 +447,74 @@ function buildVillage(b) {
   buildLampPost(b, v.x - 6, v.z - 5); buildLampPost(b, v.x + 8, v.z - 7); buildLampPost(b, v.x + 1, v.z + 9);
   buildTree(b, v.x - 18, v.z + 9, 1.25, false);
   buildTree(b, v.x + 18, v.z - 12, 1.1, false);
+  /* Outer ring of cottages so Emberwick reads as a town, not a hamlet. */
+  const outer = [[-21,-4,1.35],[-17,-15,0.55],[-6,-20,-0.15],[7,-19,0.3],[18,-13,-0.65],
+                 [21,3,-1.2],[16,17,2.95],[5,21,3.05],[-8,19,2.75],[-20,13,2.2]];
+  outer.forEach(([dx, dz, yaw], i) =>
+    buildHouse(b, v.x + dx, v.z + dz, yaw, 4.6 + (i % 3) * 0.7, 4.1 + (i % 2) * 0.6,
+               2.8 + (i % 3) * 0.45, walls[(i + 1) % 3], roofs[(i + 2) % 3], i + 3));
+  /* Bell tower on the green: stone shaft, arched belfry, spire, clock face. */
+  const tx = v.x + 10.5, tz = v.z - 3.5, ty = groundedY(tx, tz, 2.2, 2.2) - 0.5;
+  buildGroundSkirt(b, tx, tz, 2.15, 2.15, 0.2, ty + 0.7, C(PALETTE.stone));
+  b.box(tx, ty + 4.6, tz, 1.95, 4.6, 1.95, C(PALETTE.stone), 0.2);
+  b.box(tx, ty + 9.35, tz, 2.25, 0.28, 2.25, C(PALETTE.stoneDark), 0.2);
+  for (const [dx, dz] of [[-1.55,-1.55],[1.55,-1.55],[-1.55,1.55],[1.55,1.55]]) {
+    const px = tx + dx * Math.cos(0.2) + dz * Math.sin(0.2);
+    const pz = tz - dx * Math.sin(0.2) + dz * Math.cos(0.2);
+    b.box(px, ty + 10.7, pz, 0.34, 1.15, 0.34, C(PALETTE.timber), 0.2);
+  }
+  b.blob(tx, ty + 11.1, tz, 0.72, C('#c9a54e'), 0.95, 0.25, 1, 2);          // the bell
+  b.cone(tx, ty + 11.85, tz, 3.1, 3.4, C('#5d6e72'), 4);
+  b.cylinder(tx, ty + 15.2, tz, 0.07, 1.3, C(PALETTE.timber), 6);
+  b.blob(tx, ty + 15.95, tz, 0.2, C('#c9a54e'), 0.9, 0.3, 1, 1);
+  const clockP = [tx + 2.0 * Math.sin(0.2 + Math.PI / 2) * 0 + 0.42, ty + 7.6, tz + 2.02];
+  b.cylinder(clockP[0], clockP[1] - 0.05, clockP[2], 0.95, 0.14, C(PALETTE.cream), 14, 0.95);
+  b.beam([clockP[0], clockP[1] + 0.12, clockP[2] + 0.1], [clockP[0], clockP[1] + 0.72, clockP[2] + 0.1], 0.05, C('#4a3421'));
+  b.beam([clockP[0], clockP[1] + 0.12, clockP[2] + 0.1], [clockP[0] + 0.55, clockP[1] - 0.18, clockP[2] + 0.1], 0.05, C('#4a3421'));
+  b.box(tx + 0.42, ty + 1.55, tz + 2.0, 0.62, 1.5, 0.16, C(PALETTE.timber), 0.2);
+  for (const wy of [3.6, 5.6]) b.box(tx + 0.42, ty + wy, tz + 1.98, 0.42, 0.62, 0.14, C('#ffd98a'), 0.2, 1);
+  addCollider(tx, tz, 2.9);
+  /* Bunting strings across the green + a second market stall. */
+  const buntCols = ['#c96f4a', '#e3c878', '#7d9a58', '#b5763a', '#a8b8c4'];
+  const bunt = (x1, z1, x2, z2) => {
+    const y1 = groundY(x1, z1) + 5.2, y2 = groundY(x2, z2) + 5.2;
+    b.cylinder(x1, groundY(x1, z1), z1, 0.09, 5.2, C(PALETTE.timber), 6);
+    b.cylinder(x2, groundY(x2, z2), z2, 0.09, 5.2, C(PALETTE.timber), 6);
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + 1) / n;
+      const px = (t) => x1 + (x2 - x1) * t, pz = (t) => z1 + (z2 - z1) * t;
+      const py = (t) => y1 + (y2 - y1) * t - Math.sin(t * Math.PI) * 0.85;
+      b.beam([px(t0), py(t0), pz(t0)], [px(t1), py(t1), pz(t1)], 0.03, C('#8a7f72'));
+      const tm = (t0 + t1) / 2;
+      b.tri([px(t0) + (px(tm) - px(t0)) * 0.25, py(tm) + 0.05, pz(t0) + (pz(tm) - pz(t0)) * 0.25],
+            [px(t1) - (px(t1) - px(tm)) * 0.25, py(tm) + 0.05, pz(t1) - (pz(t1) - pz(tm)) * 0.25],
+            [px(tm), py(tm) - 0.62, pz(tm)], C(buntCols[i % 5]));
+    }
+  };
+  bunt(v.x - 9, v.z + 1, v.x + 8, v.z - 6);
+  bunt(v.x - 2, v.z + 11, v.x + 12, v.z + 2);
+  const sx2 = v.x + 4.5, sz2 = v.z + 8.5, sy2 = groundY(sx2, sz2);
+  for (const [dx, dz] of [[-1.8,-1.1],[1.8,-1.1],[-1.8,1.1],[1.8,1.1]]) {
+    const py = groundY(sx2 + dx, sz2 + dz);
+    b.box(sx2 + dx, (py + sy2 + 2.4) / 2 - 0.2, sz2 + dz, 0.1, (sy2 + 2.4 - py) / 2 + 0.2, 0.1, C(PALETTE.timber));
+  }
+  b.box(sx2, sy2 + 1.0, sz2, 2.0, 0.14, 1.3, C(PALETTE.wood), 0.3);
+  for (let i = 0; i < 6; i++)
+    b.box(sx2 - 2.05 + i * 0.82, sy2 + 2.72 - Math.abs(i - 2.5) * 0.07, sz2, 0.43, 0.07, 1.7,
+          C(i % 2 ? '#e9dcbc' : '#7d9a58'), 0.3);
+  for (let i = 0; i < 5; i++)
+    b.blob(sx2 - 1.4 + i * 0.7, sy2 + 1.28, sz2 + (i % 2 ? 0.45 : -0.4), 0.3,
+           C(['#d9a441', '#c25a3e', '#e3c878', '#b57fa8', '#7fae56'][i]), 0.75, 0, 1, i + 4);
+  addCollider(sx2, sz2, 2.2);
+  /* Flower beds ringing the well and along the green. */
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2;
+    const fx = v.x + Math.cos(a) * 3.6, fz = v.z + Math.sin(a) * 3.6;
+    const fy = groundY(fx, fz);
+    b.blob(fx, fy + 0.32, fz, 0.42, C('#5d7f42'), 0.7, 0, 1, i);
+    b.blob(fx, fy + 0.58, fz, 0.17, C(buntCols[i % 5]), 0.85, 0, 1, i + 7);
+  }
 }
 function buildMill(b) {
   const m = landmark('mill'), y = groundedY(m.x, m.z, 3.4, 3.4) - 0.55;
@@ -753,21 +845,22 @@ function buildCampAndFalls(b) {
 }
 function scatterNature(b) {
   let placed = 0, guard = 0;
-  while (placed < 340 && guard++ < 7000) {
+  while (placed < 440 && guard++ < 12000) {
     const x = (rng() * 2 - 1) * (WORLD.x - 8), z = (rng() * 2 - 1) * (WORLD.z - 8);
     const h = terrainHeight(x, z);
-    if (h < WATER_Y + 0.5 || h > 17) continue;
-    if (distToRoad(x, z) < 5 || distToRiver(x, z) < 9) continue;
-    if (LANDMARKS.some((l) => Math.hypot(x - l.x, z - l.z) < 15)) continue;
+    if (h < WATER_Y + 0.5 || h > 11.5) continue;
+    if (distToRoad(x, z) < 10 || distToRiver(x, z) < 9) continue;
+    if (LANDMARKS.some((l) => Math.hypot(x - l.x, z - l.z) < (l.id === 'village' ? 31 : 21))) continue;
+    if (Math.hypot(x - riverCenterX(10), z - 10) < 37) continue;   // keep the bridge vista clear
     const forestBias = Math.sin(x * 0.03 + 2) + Math.cos(z * 0.035);
     if (forestBias < -0.55 && rng() > 0.25) continue;
-    buildTree(b, x, z, 0.85 + rng() * 0.95, h > 8 || rng() > 0.62);
+    buildTree(b, x, z, 0.8 + rng() * 0.7, h > 8 || rng() > 0.62);
     placed++;
   }
-  for (let i = 0; i < 150; i++) {                                   // rocks + bushes
+  for (let i = 0; i < 230; i++) {                                   // rocks + bushes
     const x = (rng() * 2 - 1) * (WORLD.x - 6), z = (rng() * 2 - 1) * (WORLD.z - 6);
     const h = terrainHeight(x, z);
-    if (h < WATER_Y + 0.3 || distToRoad(x, z) < 4) continue;
+    if (h < WATER_Y + 0.3 || h > 12 || distToRoad(x, z) < 4) continue;
     if (rng() > 0.48)
       b.blob(x, h + 0.32, z, 0.65 + rng() * 0.95, shadeColor(PALETTE.stone, 0.9 + rng() * 0.16), 0.72, 0, 1, i);
     else {
@@ -778,7 +871,7 @@ function scatterNature(b) {
   /* Ground detail: grass tufts and wildflowers, denser near roads and
      landmarks where the camera actually looks. */
   let tufts = 0; guard = 0;
-  while (tufts < 2600 && guard++ < 20000) {
+  while (tufts < 4200 && guard++ < 30000) {
     const near = LANDMARKS[(rng() * LANDMARKS.length) | 0];
     const x = rng() > 0.45 ? near.x + (rng() * 2 - 1) * 34 : (rng() * 2 - 1) * (WORLD.x - 10);
     const z = rng() > 0.45 ? near.z + (rng() * 2 - 1) * 30 : (rng() * 2 - 1) * (WORLD.z - 10);
@@ -820,8 +913,55 @@ function scatterNature(b) {
     b.box(x, y + 1.62, z, 0.8, 0.22, 0.08, C('#a97e50'), Math.atan2(A.x - B.x, A.z - B.z));
   }
 }
+
+/* Sky dome: inward sphere, gradient + sun halo painted in the shader. */
+function buildSkyDome() {
+  const b = new MeshBuilder();
+  const R = 720, rings = 10, segs = 24;
+  const pt = (ri, si) => {
+    const phi = (ri / rings) * Math.PI * 0.62;         // below horizon a little
+    const th = (si / segs) * Math.PI * 2;
+    return [Math.sin(phi) * Math.cos(th) * R, Math.cos(phi) * R - 30,
+            Math.sin(phi) * Math.sin(th) * R];
+  };
+  for (let ri = 0; ri < rings; ri++) for (let si = 0; si < segs; si++)
+    b.quad(pt(ri, si), pt(ri + 1, si), pt(ri + 1, si + 1), pt(ri, si + 1), [1, 1, 1]);
+  return b;
+}
+/* Distant snow peaks beyond the rim — layered blue-grey silhouettes. */
+function buildDistantPeaks(b) {
+  const peaks = [
+    [-330, -210, 150, 128], [-250, -300, 175, 150], [-90, -340, 150, 118],
+    [90, -330, 165, 132], [250, -280, 145, 108], [-360, -40, 140, 118],
+    [-340, 150, 155, 105], [-180, 300, 160, 112], [30, 340, 150, 100],
+    [220, 290, 140, 92], [340, 120, 130, 84], [360, -130, 135, 96],
+  ];
+  peaks.forEach(([x0, z0, r0, h0], i) => { let r = r0;
+    const x = x0 * 1.65, z = z0 * 1.65, h = h0 * 0.42; r = r * 0.62;
+    const rock = shadeColor('#9fb0ba', 0.96 + (i % 3) * 0.06);
+    b.cone(x, -14, z, r, h, rock, 7);
+    b.cone(x + r * 0.34, -14, z + r * 0.2, r * 0.55, h * 0.62, shadeColor('#93a5b0', 0.96), 6);
+    b.cone(x, -14 + h * 0.62, z, r * 0.4, h * 0.38, C('#eef0ea'), 7);   // snow cap
+    b.cone(x + r * 0.34, -14 + h * 0.4, z + r * 0.2, r * 0.2, h * 0.22, C('#e6eae4'), 6);
+  });
+}
+/* Hedgerows around the patchwork fields. */
+function buildHedgerows(b) {
+  for (const f of FIELDS) {
+    const n = Math.floor((f.rx + f.rz) * 1.15);
+    for (let i = 0; i < n; i++) {
+      if (rng() > 0.82) continue;
+      const a = i / n * Math.PI * 2;
+      const x = f.x + Math.cos(a) * f.rx, z = f.z + Math.sin(a) * f.rz;
+      const h = terrainHeight(x, z);
+      if (h < WATER_Y + 0.5 || h > 9 || distToRoad(x, z) < 3.4 || distToRiver(x, z) < 10) continue;
+      b.blob(x, h + 0.42, z, 0.78 + rng() * 0.36, C(rng() > 0.5 ? '#4e7038' : '#5d7f42'), 0.72, 0, 1, i);
+    }
+  }
+}
 function buildStaticValley() {
   const b = buildTerrainMesh();
+  buildDistantPeaks(b); buildHedgerows(b);
   buildVillage(b); buildMill(b); buildTower(b); buildShrineAndStones(b);
   buildFarm(b); buildCampAndFalls(b); scatterNature(b);
   const bridge = buildDockAndBridge(b);

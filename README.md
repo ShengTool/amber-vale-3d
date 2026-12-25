@@ -11,8 +11,10 @@ ferryman's dock, waterfall, herbalist's camp and the Amber Lighthouse on the
 sea. Five errands carry you across the whole map on foot or by horse cart.
 
 Hand-written WebGL1 engine, no libraries, no network requests. Flat-shaded
-terrain with a seeded heightfield, one directional sun, fog, lamp glow, a
-sweeping lighthouse beam, stars and fireflies after dark.
+terrain with a seeded heightfield, patchwork fields with hedgerows, a bell
+tower and bunting over Emberwick, gradient sky with a warm horizon, distant
+snow peaks, shadow mapping, a misty waterfall, lamp glow, a sweeping
+lighthouse beam, stars and fireflies after dark.
 
 ## Play
 

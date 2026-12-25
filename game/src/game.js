@@ -7,6 +7,17 @@ const renderer = new ValleyRenderer(canvas);
 const gl = renderer.gl;
 const valley = buildStaticValley();
 const staticMesh = valley.builder.build(gl);
+const skyMesh = buildSkyDome().build(gl);
+
+/* Walking surface: the arched bridge deck where the road crosses the river. */
+function surfaceY(x, z) {
+  const bx = riverCenterX(10);
+  if (Math.abs(z - 10) < 3.1 && Math.abs(x - bx) < 13.5) {
+    const i = (x - bx) / 1.8;
+    return WATER_Y + 1.92 - Math.pow(Math.abs(i) / 7, 2) * 1.15;
+  }
+  return groundY(x, z);
+}
 
 /* ---------- people, errands, shards ---------- */
 const NPCS = [
@@ -311,64 +322,134 @@ function updatePickupsAndPlace(dt) {
 function drawMapInto(ctx, w, h, detailed) {
   const sx = (x) => (x + WORLD.x) / (WORLD.x * 2) * w;
   const sz = (z) => (z + WORLD.z) / (WORLD.z * 2) * h;
+  const unit = w / (WORLD.x * 2);
   ctx.fillStyle = '#e9dcbc'; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#a9bd7e';                                        // meadow wash
-  ctx.beginPath(); ctx.ellipse(w * 0.42, h * 0.52, w * 0.42, h * 0.46, 0.2, 0, 7); ctx.fill();
+  // parchment mottling
+  const mrng = mulberry32(99);
+  ctx.fillStyle = 'rgba(180,150,100,0.10)';
+  for (let i = 0; i < 60; i++) {
+    ctx.beginPath();
+    ctx.ellipse(mrng() * w, mrng() * h, 20 + mrng() * 60, 12 + mrng() * 34, mrng() * 3, 0, 7);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#b3c184';                                        // meadow wash
+  ctx.beginPath(); ctx.ellipse(w * 0.42, h * 0.52, w * 0.43, h * 0.47, 0.2, 0, 7); ctx.fill();
+  ctx.fillStyle = '#a4b978';
+  ctx.beginPath(); ctx.ellipse(w * 0.3, h * 0.4, w * 0.3, h * 0.34, -0.3, 0, 7); ctx.fill();
+  if (detailed) for (const f of FIELDS) {                           // patchwork fields
+    ctx.fillStyle = f.col + 'cc';
+    ctx.beginPath(); ctx.ellipse(sx(f.x), sz(f.z), f.rx * unit, f.rz * unit * (h / w) * (WORLD.x / WORLD.z) * 0.74, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,110,60,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+  }
   ctx.fillStyle = '#7fa3a8';                                        // sea
   ctx.beginPath(); ctx.moveTo(sx(104), 0);
   for (let z = -WORLD.z; z <= WORLD.z; z += 16) ctx.lineTo(sx(112 + Math.sin(z * 0.05) * 7), sz(z));
   ctx.lineTo(w, h); ctx.lineTo(w, 0); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = '#7fa3a8'; ctx.lineWidth = detailed ? 9 : 5; ctx.lineCap = 'round';
-  ctx.beginPath();                                                  // river
+  ctx.strokeStyle = 'rgba(240,246,240,0.65)'; ctx.lineWidth = detailed ? 2 : 1.2;
+  for (let i = 0; i < (detailed ? 14 : 5); i++) {                   // wave marks
+    const wx = sx(126 + (i * 37) % 42), wy = (i * 53) % h;
+    ctx.beginPath(); ctx.arc(wx, wy, detailed ? 7 : 4, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+  }
+  ctx.strokeStyle = '#6d949c'; ctx.lineCap = 'round';
+  ctx.lineWidth = detailed ? 11 : 6;                                // river casing
+  ctx.beginPath();
   for (let z = -WORLD.z; z <= WORLD.z; z += 8) {
     const px = sx(riverCenterX(z)), py = sz(z);
     z === -WORLD.z ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
   }
   ctx.stroke();
-  ctx.strokeStyle = '#b99a6b'; ctx.lineWidth = detailed ? 3.5 : 2; // roads
+  ctx.strokeStyle = '#93b8bd'; ctx.lineWidth = detailed ? 6.5 : 3.6;
+  ctx.stroke();
+  if (detailed) {                                                   // forest clusters
+    const frng = mulberry32(4242);
+    for (let i = 0; i < 130; i++) {
+      const x = (frng() * 2 - 1) * (WORLD.x - 16), z = (frng() * 2 - 1) * (WORLD.z - 14);
+      if (x > 100 || distToRiver(x, z) < 12 || distToRoad(x, z) < 8) continue;
+      if (LANDMARKS.some((l) => Math.hypot(x - l.x, z - l.z) < 17)) continue;
+      const px = sx(x), py = sz(z), r = 4.5 + frng() * 3.5;
+      ctx.fillStyle = frng() > 0.82 ? '#a9763f' : '#5d7f42';
+      ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(70,95,50,0.8)';
+      ctx.beginPath(); ctx.arc(px - r * 0.3, py + r * 0.25, r * 0.62, 0, 7); ctx.fill();
+    }
+  }
+  ctx.strokeStyle = '#a98a5c'; ctx.lineWidth = detailed ? 5 : 3;    // roads with casing
   for (const [a, b] of ROADS) {
     const A = landmark(a), B = landmark(b);
     ctx.beginPath(); ctx.moveTo(sx(A.x), sz(A.z)); ctx.lineTo(sx(B.x), sz(B.z)); ctx.stroke();
   }
-  ctx.fillStyle = '#8a7f72';                                        // rim hills
-  for (let i = 0; i < 26; i++) {
-    const a = i / 26 * Math.PI * 2;
-    const x = Math.cos(a) * (WORLD.x - 14), z = Math.sin(a) * (WORLD.z - 12);
-    ctx.beginPath(); ctx.moveTo(sx(x) - 7, sz(z) + 5); ctx.lineTo(sx(x), sz(z) - 8); ctx.lineTo(sx(x) + 7, sz(z) + 5); ctx.fill();
+  ctx.strokeStyle = '#c9b183'; ctx.lineWidth = detailed ? 2.6 : 1.6;
+  for (const [a, b] of ROADS) {
+    const A = landmark(a), B = landmark(b);
+    ctx.beginPath(); ctx.moveTo(sx(A.x), sz(A.z)); ctx.lineTo(sx(B.x), sz(B.z)); ctx.stroke();
+  }
+  for (let i = 0; i < 30; i++) {                                    // rim hills with snow tips
+    const a = i / 30 * Math.PI * 2;
+    const x = Math.cos(a) * (WORLD.x - 13), z = Math.sin(a) * (WORLD.z - 11);
+    if (x > 98) continue;
+    const px = sx(x), py = sz(z), s2 = detailed ? 11 : 7;
+    ctx.fillStyle = '#8a8478';
+    ctx.beginPath(); ctx.moveTo(px - s2, py + s2 * 0.7); ctx.lineTo(px, py - s2); ctx.lineTo(px + s2, py + s2 * 0.7); ctx.fill();
+    ctx.fillStyle = '#f0ece0';
+    ctx.beginPath(); ctx.moveTo(px - s2 * 0.34, py - s2 * 0.42); ctx.lineTo(px, py - s2); ctx.lineTo(px + s2 * 0.34, py - s2 * 0.42); ctx.fill();
   }
   const obj = objectivePoint();
   const routeTo = state.route || obj;
-  if (routeTo) {                                                    // dashed route, bending via bridge
-    ctx.strokeStyle = '#a34d0f'; ctx.lineWidth = detailed ? 3.5 : 2.4;
-    ctx.setLineDash([7, 6]); ctx.beginPath();
+  if (routeTo) {                                                    // dashed route via bridge
+    ctx.strokeStyle = '#a34d0f'; ctx.lineWidth = detailed ? 4 : 2.6;
+    ctx.setLineDash([8, 6]); ctx.beginPath();
     ctx.moveTo(sx(player.x), sz(player.z));
     const crosses = (player.x - riverCenterX(player.z)) * (routeTo.x - riverCenterX(routeTo.z)) < 0;
     if (crosses) ctx.lineTo(sx(valley.bridge.x), sz(valley.bridge.z));
     ctx.lineTo(sx(routeTo.x), sz(routeTo.z)); ctx.stroke(); ctx.setLineDash([]);
   }
   for (const lm of LANDMARKS) {
+    ctx.fillStyle = '#f7efdb';
+    ctx.beginPath(); ctx.arc(sx(lm.x), sz(lm.z), detailed ? 6.5 : 4.2, 0, 7); ctx.fill();
     ctx.fillStyle = '#6d4c33';
-    ctx.beginPath(); ctx.arc(sx(lm.x), sz(lm.z), detailed ? 4.5 : 3, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx(lm.x), sz(lm.z), detailed ? 4.2 : 2.8, 0, 7); ctx.fill();
     if (detailed) {
-      ctx.fillStyle = '#4a3421'; ctx.font = '600 15px Georgia, serif'; ctx.textAlign = 'center';
-      ctx.fillText(lm.name, sx(lm.x), sz(lm.z) - 10);
+      ctx.font = '600 16px Georgia, serif'; ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(233,220,188,0.9)'; ctx.lineWidth = 3.5;
+      ctx.strokeText(lm.name, sx(lm.x), sz(lm.z) - 11);
+      ctx.fillStyle = '#4a3421';
+      ctx.fillText(lm.name, sx(lm.x), sz(lm.z) - 11);
     }
   }
   if (detailed) {
-    ctx.fillStyle = '#d98a3d'; ctx.font = '15px Georgia, serif';
+    ctx.fillStyle = '#c97e24'; ctx.font = '16px Georgia, serif'; ctx.textAlign = 'center';
     for (const s of SHARDS) if (!s.taken) ctx.fillText('✦', sx(s.x), sz(s.z) + 5);
-    ctx.fillStyle = '#4a3421'; ctx.font = 'italic 15px Georgia, serif'; ctx.textAlign = 'right';
-    ctx.fillText('N ↑', w - 14, 24);
+    // compass rose
+    const cx = w - 44, cy = 46;
+    ctx.strokeStyle = '#8a6f4d'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(cx, cy, 24, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 17, 0, 7); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4, len = i % 2 ? 13 : 22;
+      ctx.fillStyle = i === 0 ? '#a34d0f' : '#6d4c33';
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.sin(a) * len, cy - Math.cos(a) * len);
+      ctx.lineTo(cx + Math.sin(a + 0.32) * 5, cy - Math.cos(a + 0.32) * 5);
+      ctx.lineTo(cx + Math.sin(a - 0.32) * 5, cy - Math.cos(a - 0.32) * 5);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#4a3421'; ctx.font = 'bold 15px Georgia, serif';
+    ctx.fillText('N', cx, cy - 30);
+    ctx.font = 'italic 14px Georgia, serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(74,52,33,0.75)';
+    ctx.fillText('the Amber Sea', sx(128), sz(58));
   }
   if (obj) {
-    ctx.fillStyle = '#a34d0f'; ctx.font = `${detailed ? 22 : 15}px Georgia, serif`; ctx.textAlign = 'center';
-    ctx.fillText('◆', sx(obj.x), sz(obj.z) + 7);
+    ctx.fillStyle = '#a34d0f'; ctx.font = `${detailed ? 24 : 16}px Georgia, serif`; ctx.textAlign = 'center';
+    ctx.fillText('◆', sx(obj.x), sz(obj.z) + 8);
   }
   ctx.save();                                                       // player arrow
   ctx.translate(sx(player.x), sz(player.z));
   ctx.rotate(Math.atan2(Math.sin(player.yaw), -Math.cos(player.yaw)) + Math.PI);
   ctx.fillStyle = '#8c3b2e';
-  ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5.5, 6); ctx.lineTo(-5.5, 6); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#f7efdb'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(-6, 7); ctx.closePath();
+  ctx.fill(); ctx.stroke();
   ctx.restore();
 }
 function drawBigMap() {
@@ -389,12 +470,20 @@ function buildDynamicMesh() {
   const b = new MeshBuilder();
   const t = state.time;
   // water: river ribbon + sea sheet, gently breathing colour
-  const waterCol = mixColor(hexColor('#3e6e7c'), hexColor('#5d8f99'), (Math.sin(t * 0.7) + 1) / 2);
+  const waterCol = mixColor(hexColor('#2e5f6e'), hexColor('#477f8c'), (Math.sin(t * 0.7) + 1) / 2);
   for (let z = -WORLD.z; z < WORLD.z; z += 7) {
     const x1 = riverCenterX(z), x2 = riverCenterX(z + 7);
     if (x1 > 112) continue;
     b.quad([x1 - 7.5, WATER_Y, z], [x1 + 7.5, WATER_Y, z], [x2 + 7.5, WATER_Y, z + 7], [x2 - 7.5, WATER_Y, z + 7],
            waterCol, 0, 0.88);
+  }
+  for (let z = -WORLD.z; z < WORLD.z; z += 7) {          // sky sheen down the channel
+    const x1 = riverCenterX(z), x2 = riverCenterX(z + 7);
+    if (x1 > 112) continue;
+    const sheen = 0.16 + 0.1 * Math.sin(t * 0.9 + z * 0.22);
+    b.quad([x1 - 3.4, WATER_Y + 0.03, z], [x1 + 3.4, WATER_Y + 0.03, z],
+           [x2 + 3.4, WATER_Y + 0.03, z + 7], [x2 - 3.4, WATER_Y + 0.03, z + 7],
+           hexColor('#cfe0da'), 0, sheen * (1 - state.night * 0.6));
   }
   b.quad([104, WATER_Y, -WORLD.z], [WORLD.x + 60, WATER_Y, -WORLD.z],
          [WORLD.x + 60, WATER_Y, WORLD.z], [104, WATER_Y, WORLD.z], waterCol, 0, 0.9);
@@ -429,9 +518,21 @@ function buildDynamicMesh() {
   }
   // waterfall sheet at Greyfall
   const f = landmark('falls');
-  b.quad([f.x - 6, groundY(f.x, f.z) + 9.5, f.z - 3], [f.x - 6, groundY(f.x, f.z) + 9.5, f.z + 3],
-         [f.x - 1, WATER_Y + 0.4, f.z + 3.4], [f.x - 1, WATER_Y + 0.4, f.z - 3.4],
-         hexColor('#bcd6da'), 0, 0.75);
+  const fallsTop = groundY(f.x, f.z) + 10.5;
+  for (let i = 0; i < 4; i++) {                          // layered falling sheets
+    const off = (i - 1.5) * 1.7, wob = Math.sin(t * 2.4 + i * 1.9) * 0.22;
+    b.quad([f.x - 6.5, fallsTop, f.z + off - 0.85], [f.x - 6.5, fallsTop, f.z + off + 0.85],
+           [f.x - 0.6 + wob, WATER_Y + 0.35, f.z + off * 1.25 + 0.95],
+           [f.x - 0.6 + wob, WATER_Y + 0.35, f.z + off * 1.25 - 0.95],
+           hexColor(i % 2 ? '#cfe4e6' : '#aecfd6'), 0, 0.62);
+  }
+  for (let i = 0; i < 7; i++) {                          // drifting mist at the plunge pool
+    const life = (t * 0.22 + i / 7) % 1;
+    b.blob(f.x + 1.5 + life * 5, WATER_Y + 0.8 + life * 2.6,
+           f.z + Math.sin(i * 2.7 + t * 0.5) * 2.6, 1.1 + life * 2.2,
+           hexColor('#e8efec'), 0.62, 0, 0.3 * (1 - life) * (1 - state.night * 0.5), i);
+  }
+  b.disc(f.x + 2.5, WATER_Y + 0.1, f.z, 4.6, hexColor('#eef3ec'), 0.4, 0.8);
   // mill waterwheel, turning
   const m = landmark('mill'), my = groundY(m.x, m.z);
   const wheelX = m.x + 3.6, wheelY = my + 2.6, wheelZ = m.z + 1.5, spin = t * 0.55;
@@ -463,8 +564,8 @@ function buildDynamicMesh() {
     if (s.taken) continue;
     const y = groundY(s.x, s.z) + 1.7 + Math.sin(t * 2 + s.x) * 0.25;
     const a = t * 1.6 + s.x;
-    b.cone(s.x, y - 0.55, s.z, 0.42, 1.15, hexColor('#e8a33d'), 5, 1.1);
-    b.cone(s.x, y + 0.6, s.z, 0.3, -0.6, hexColor('#c97e24'), 5, 0.9);
+    b.cone(s.x, y - 0.42, s.z, 0.3, 0.88, hexColor('#e8a33d'), 5, 1.1);
+    b.cone(s.x, y + 0.46, s.z, 0.22, -0.46, hexColor('#c97e24'), 5, 0.9);
     void a;
   }
   // moonherb sprigs while gathering
@@ -493,14 +594,14 @@ function buildDynamicMesh() {
   }
   // people
   for (const n of NPCS)
-    buildPersonFigure(b, n.x, groundY(n.x, n.z), n.z, n.yaw, n.coat, n.hat, n.phase, n.moving, n.style || {});
-  buildHorseCart(b, cart.x, groundY(cart.x, cart.z) + 0.1, cart.z, cart.yaw, cart.spin, player.riding && player.moving);
+    buildPersonFigure(b, n.x, surfaceY(n.x, n.z), n.z, n.yaw, n.coat, n.hat, n.phase, n.moving, n.style || {});
+  buildHorseCart(b, cart.x, surfaceY(cart.x, cart.z) + 0.1, cart.z, cart.yaw, cart.spin, player.riding && player.moving);
   if (player.riding) {
-    const seatY = groundY(cart.x, cart.z) + 1.55;
+    const seatY = surfaceY(cart.x, cart.z) + 1.55;
     buildPersonFigure(b, cart.x - Math.sin(cart.yaw) * 0.4, seatY, cart.z - Math.cos(cart.yaw) * 0.4,
                       player.yaw, '#b85a24', '#e8cf8a', 0, false, { scarf: '#546e7a', hair: '#4e3826' });
   } else {
-    buildPersonFigure(b, player.x, groundY(player.x, player.z), player.z,
+    buildPersonFigure(b, player.x, surfaceY(player.x, player.z), player.z,
                       player.yaw, '#b85a24', '#e8cf8a', player.phase, player.moving, { scarf: '#546e7a', hair: '#4e3826' });
   }
   if (state.night > 0.2) {  // warm lamp glow pools
@@ -536,35 +637,44 @@ function buildDynamicMesh() {
       b.quad([x - s, y, z], [x + s, y, z], [x + s, y + s * 1.6, z], [x - s, y + s * 1.6, z],
              hexColor('#f5efdc'), 1.2, state.night * 0.9);
     }
-    const mx = player.x - 210, my2 = 150, mz = player.z - 260;
-    b.cylinder(mx, my2, mz, 17, 1, hexColor('#f0e6cf'), 18, 17, 1.0);
-  } else {
-    // sun disc by day
-    const sx2 = player.x + 260, sy2 = 190, sz2 = player.z - 180;
-    b.cylinder(sx2, sy2, sz2, 20, 1, hexColor('#ffdf9e'), 18, 20, 1.1);
-    b.cylinder(sx2, sy2 - 1, sz2, 30, 1, hexColor('#f7e3b0'), 18, 30, 0.55);
+    const mx = player.x - 260, my2 = 360, mz = player.z - 240;
+    b.blob(mx, my2, mz, 15, hexColor('#f0e6cf'), 0.96, 1.0, 1, 3);
   }
   // drifting clouds: clustered soft puffs with warm-lit tops
-  for (let i = 0; i < 9; i++) {
-    const cx = ((i * 67 + t * 1.6) % 460) - 230 + player.x * 0.4;
-    const cz = -140 + (i * 41) % 280, cy = 86 + (i % 3) * 10;
-    const cloud = mixColor(hexColor('#f4efe1'), hexColor('#3a4050'), state.night * 0.85);
-    const shade = mixColor(hexColor('#dfe3da'), hexColor('#2e3442'), state.night * 0.85);
-    b.blob(cx, cy, cz, 11 + (i % 4) * 2.6, cloud, 0.24, 0, 1, i * 2);
-    b.blob(cx + 9.5, cy - 1.1, cz + 3, 7.6, shade, 0.26, 0, 1, i * 3);
-    b.blob(cx - 8.5, cy - 0.8, cz - 2, 6.8, cloud, 0.26, 0, 1, i * 5);
-    b.blob(cx + 2.5, cy + 2.6, cz - 1, 6.2, cloud, 0.3, 0, 1, i * 7);
+  for (let i = 0; i < 12; i++) {
+    const ca = i * 2.4 + t * 0.004, cr = 340 + (i % 4) * 45;
+    const cx = player.x + Math.cos(ca) * cr;
+    const cz = player.z + Math.sin(ca) * cr, cy = 150 + (i % 3) * 30;
+    const cloud = mixColor(hexColor('#fdf3dc'), hexColor('#3a4050'), state.night * 0.85);
+    const shade = mixColor(hexColor('#e3d9c4'), hexColor('#2e3442'), state.night * 0.85);
+    const s2 = 1.25 + (i % 4) * 0.3;
+    b.blob(cx, cy, cz, 15 * s2, cloud, 0.18, 0.5, 0.96, i * 2);
+    b.blob(cx + 12 * s2, cy - 1.6, cz + 3, 9.6 * s2, shade, 0.2, 0.42, 0.96, i * 3);
+    b.blob(cx - 11 * s2, cy - 1.2, cz - 2, 8.8 * s2, cloud, 0.2, 0.5, 0.96, i * 5);
+    b.blob(cx + 3 * s2, cy + 3.8, cz - 1, 8.2 * s2, cloud, 0.24, 0.55, 0.96, i * 7);
+    b.blob(cx - 4 * s2, cy + 2.6, cz + 2, 6.4 * s2, shade, 0.22, 0.45, 0.96, i * 11);
   }
   // chimney smoke: soft puffs rising and drifting east
   for (const ch of CHIMNEYS) {
     if (Math.hypot(ch.x - player.x, ch.z - player.z) > 150) continue;
-    for (let i = 0; i < 4; i++) {
-      const life = (t * 0.16 + i / 4 + (ch.x * 0.37 % 1)) % 1;
+    for (let i = 0; i < 3; i++) {
+      const life = (t * 0.16 + i / 3 + (ch.x * 0.37 % 1)) % 1;
       const px = ch.x + life * 5.5 + Math.sin(t * 0.9 + i * 2 + ch.z) * 0.5;
       const py = ch.y + life * 7.5;
       const pz = ch.z + life * 1.6;
       const smokeCol = mixColor(hexColor('#e8e2d4'), hexColor('#565e6e'), state.night * 0.8);
-      b.blob(px, py, pz, 0.42 + life * 1.35, smokeCol, 0.78, 0, 0.2 * (1 - life), i + ch.x);
+      b.blob(px, py, pz, 0.3 + life * 0.7, smokeCol, 0.78, 0, 0.07 * (1 - life), i + ch.x);
+    }
+  }
+  if (state.night > 0.35) {                              // fireflies over the meadows
+    const ff = mulberry32(31337);
+    for (let i = 0; i < 46; i++) {
+      const bx = player.x + (ff() * 2 - 1) * 42, bz = player.z + (ff() * 2 - 1) * 42;
+      const by = groundY(bx, bz) + 0.9 + ff() * 1.8 + Math.sin(t * 1.7 + i * 2.3) * 0.35;
+      const tw = Math.sin(t * 2.8 + i * 3.7);
+      if (tw < 0.25) continue;
+      b.blob(bx + Math.sin(t * 0.9 + i) * 0.8, by, bz, 0.09, hexColor('#ffe9a0'), 0.9, 1.6,
+             state.night * tw * 0.95, i);
     }
   }
   // swallows circling the valley, wings flapping
@@ -598,13 +708,15 @@ function cameraEye() {
     player.z + Math.cos(camera.yaw) * cp * camera.dist,
   ];
 }
-const DAY = {   // golden hour: low warm sun, cream horizon haze
-  sky: hexColor('#aec6cc'), fog: hexColor('#c9d4c2'), sun: [0.68, 0.52, 0.34],
-  sunCol: [1.02, 0.82, 0.56], skyCol: [0.36, 0.42, 0.46], groundCol: [0.27, 0.29, 0.2],
+const DAY = {   // golden hour: warm horizon, soft blue zenith, blue-grey haze
+  sky: hexColor('#9dbec9'), fog: hexColor('#ccd8cb'), sun: [-0.68, 0.58, 0.36],
+  sunCol: [1.08, 0.85, 0.57], skyCol: [0.46, 0.52, 0.56], groundCol: [0.3, 0.31, 0.2],
+  horizon: hexColor('#f6e0b0'), zenith: hexColor('#3e7ca4'),
 };
 const NIGHT = {
-  sky: hexColor('#1d2433'), fog: hexColor('#232b3a'), sun: [-0.5, 0.75, -0.45],
-  sunCol: [0.3, 0.37, 0.52], skyCol: [0.19, 0.23, 0.32], groundCol: [0.1, 0.11, 0.13],
+  sky: hexColor('#1d2433'), fog: hexColor('#26303f'), sun: [-0.5, 0.75, -0.45],
+  sunCol: [0.34, 0.42, 0.58], skyCol: [0.22, 0.27, 0.37], groundCol: [0.12, 0.13, 0.15],
+  horizon: hexColor('#4a4250'), zenith: hexColor('#141c2c'),
 };
 let lastTime = performance.now();
 function frame(now) {
@@ -624,7 +736,7 @@ function frame(now) {
     [lerp(DAY.sun[0], NIGHT.sun[0], n), lerp(DAY.sun[1], NIGHT.sun[1], n), lerp(DAY.sun[2], NIGHT.sun[2], n)],
     lerpColor(DAY.sunCol, NIGHT.sunCol, n), lerpColor(DAY.skyCol, NIGHT.skyCol, n),
     lerpColor(DAY.groundCol, NIGHT.groundCol, n), lerpColor(DAY.fog, NIGHT.fog, n),
-    120, 400, n);
+    72, 345, n);
   const eye = cameraEye();
   const target = [player.x, groundY(player.x, player.z) + 2.4, player.z];
   const vp = mat4Multiply(mat4Perspective(0.62, aspect, 0.5, 900), mat4LookAt(eye, target, [0, 1, 0]));
@@ -634,6 +746,9 @@ function frame(now) {
     [player.x, groundY(player.x, player.z), player.z], sunDir, 78);
   renderer.setShadowStrength(0.62 * (1 - n));
   renderer.resize();
+  renderer.setSky(eye, lerpColor(DAY.horizon, NIGHT.horizon, n),
+                  lerpColor(DAY.zenith, NIGHT.zenith, n));
+  renderer.draw(skyMesh, vp, mat4Translate(eye[0], 0, eye[2]), false, true);
   renderer.draw(staticMesh, vp, mat4Identity());
   renderer.draw(dyn, vp, mat4Identity(), true);
   renderer.dispose(dyn);
@@ -643,34 +758,54 @@ function frame(now) {
 /* ---------- screenshot staging (?shot=cover|map|night|quest) ---------- */
 function stageShot(name) {
   document.getElementById('help').style.display = 'none';
+  document.getElementById('prompt').style.display = 'none';
+  const q = new URLSearchParams(location.search);
   if (name === 'cover') {
-    player.x = -40; player.z = 42; player.yaw = -2.35;
-    cart.x = -45.5; cart.z = 37; cart.yaw = -1.55;
-    camera.yaw = 0.72; camera.pitch = 0.29; camera.dist = 32;
-    state.route = { x: valley.bridge.x, z: valley.bridge.z };
-  } else if (name === 'map') {
-    player.x = -40; player.z = 42; player.yaw = -2.35;
+    // On the farm road south of Emberwick, looking north-west across the
+    // town to the mill, the falls and the snow peaks; cart in the foreground.
+    player.x = valley.bridge.x - 17; player.z = valley.bridge.z + 3.4; player.yaw = 1.85;
+    cart.x = valley.bridge.x - 20.5; cart.z = valley.bridge.z + 0.5; cart.yaw = 1.62;
+    camera.yaw = 2.18; camera.pitch = 0.1; camera.dist = 34;
     state.route = { x: landmark('mill').x, z: landmark('mill').z };
+  } else if (name === 'map') {
+    player.x = valley.bridge.x - 17; player.z = valley.bridge.z + 3.4; player.yaw = 1.85;
+    cart.x = valley.bridge.x - 20.5; cart.z = valley.bridge.z + 0.5; cart.yaw = 1.62;
+    camera.yaw = 2.42; camera.pitch = 0.2; camera.dist = 34;
+    state.route = { x: landmark('lighthouse').x, z: landmark('lighthouse').z };
     toggleMap();
   } else if (name === 'night') {
-    state.night = state.nightTarget = 1;
+    // Twilight crossing: cart mid-bridge, lamps lit, lighthouse beam sweeping.
+    state.night = state.nightTarget = 0.82;
     document.getElementById('daynight').textContent = '☾ Night';
-    player.x = valley.bridge.x - 4; player.z = valley.bridge.z; player.yaw = Math.PI / 2;
+    player.x = valley.bridge.x - 2; player.z = valley.bridge.z; player.yaw = Math.PI / 2;
     player.riding = true;
     cart.x = player.x; cart.z = player.z; cart.yaw = player.yaw;
-    camera.yaw = -0.95; camera.pitch = 0.27; camera.dist = 28;
+    camera.yaw = -2.62; camera.pitch = 0.17; camera.dist = 27;
     state.errand = 3; refreshQuestCard();
   } else if (name === 'quest') {
     state.errand = 1; state.herbs = 2;
     HERBS[0].taken = HERBS[1].taken = true;
     const wren = NPCS[2];
     wren.x = landmark('camp').x + 1.5; wren.z = landmark('camp').z + 6.5; wren.tx = wren.x; wren.tz = wren.z;
-    player.x = wren.x + 3.2; player.z = wren.z + 3.6;
+    player.x = wren.x + 3.4; player.z = wren.z + 3.8;
     player.yaw = Math.atan2(wren.x - player.x, wren.z - player.z);
     wren.yaw = Math.atan2(player.x - wren.x, player.z - wren.z);
-    camera.yaw = player.yaw + Math.PI - 0.35; camera.pitch = 0.34; camera.dist = 15;
+    camera.yaw = player.yaw + Math.PI + 0.55; camera.pitch = 0.26; camera.dist = 16;
     state.dialogue = { name: wren.name, lines: ['Two sprigs already — the damp hollows are generous today. One more, courier, and the tincture is yours.'], i: 0, completes: false };
     showDialogue(); refreshQuestCard();
+    state.place = "Herbalist's Camp"; state.placeTimer = 3;
+    document.getElementById('place-banner').textContent = "Herbalist's Camp";
+  } else if (name === 'free') {   // iteration helper: ?shot=free&x=&z=&yaw=&pitch=&dist=&pyaw=&night=&ride=1
+    player.x = parseFloat(q.get('x') || -44); player.z = parseFloat(q.get('z') || 52);
+    player.yaw = parseFloat(q.get('pyaw') || -2.25);
+    cart.x = player.x - 3.5; cart.z = player.z - 4.5; cart.yaw = player.yaw;
+    if (q.get('ride')) { player.riding = true; cart.x = player.x; cart.z = player.z; cart.yaw = player.yaw; }
+    camera.yaw = parseFloat(q.get('yaw') || 0.95);
+    camera.pitch = parseFloat(q.get('pitch') || 0.24);
+    camera.dist = parseFloat(q.get('dist') || 30);
+    const nn = parseFloat(q.get('night') || 0);
+    state.night = state.nightTarget = nn;
+    if (nn > 0.5) document.getElementById('daynight').textContent = '☾ Night';
   }
   drawMinimap();
 }
