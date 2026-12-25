@@ -1264,186 +1264,240 @@ function buildStaticValley() {
 }
 
 /* ---------- dynamic low-poly figures ---------- */
-/* A villager with real proportions: boots, swinging legs, tapered coat or
-   dress, belt, arms with hands, satchel, scarf, hair and a hat. */
+/* A villager with natural proportions (~5.3 heads tall): tapered round
+   limbs with joints, waist/shoulders, a face with nose/eyes/ears, layered
+   hair, a crowned hat, coat or dress, satchel and scarf. */
 function buildPersonFigure(b, x, y, z, yaw, coat, hat, walkPhase, moving, opts = {}) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const L = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+  const E = (lx, ly, lz, rx, ry, rz, color, pitch = 0, seed = 0) => {
+    const p = L(lx, ly, lz); b.ellipsoid(p[0], p[1], p[2], rx, ry, rz, color, yaw, pitch, seed);
+  };
   const skin = C(opts.skin || '#e0b48f');
   const trousers = C(opts.trousers || '#5a4a3a');
+  const hairC = C(opts.hair || '#5d4230');
   b.mat(0);
-  b.disc(x, y + 0.06, z, 0.78, C('#33402a'), 0.34, 0.88);                    // blob shadow
-  const bob = moving ? Math.abs(Math.sin(walkPhase)) * 0.09 : Math.sin(walkPhase * 0.4) * 0.015;
-  const hipY = 0.98 + bob;
+  b.disc(x, y + 0.06, z, 0.72, C('#33402a'), 0.34, 0.88);                    // blob shadow
+  const bob = moving ? Math.abs(Math.sin(walkPhase)) * 0.07 : Math.sin(walkPhase * 0.4) * 0.012;
+  const hipY = 1.04 + bob;
   for (const side of [-1, 1]) {                                              // legs + boots
     const ph = walkPhase + (side > 0 ? Math.PI : 0);
-    const stride = moving ? Math.sin(ph) * 0.42 : side * 0.05;
-    const lift = moving ? Math.max(0, Math.cos(ph)) * 0.22 : 0;
-    const hip = L(side * 0.17, hipY, 0);
+    const stride = moving ? Math.sin(ph) * 0.4 : (side > 0 ? 0.05 : -0.03);
+    const lift = moving ? Math.max(0, Math.cos(ph)) * 0.2 : 0;
+    const hip = L(side * 0.14, hipY - 0.04, 0);
     // seated on the cart bench: thighs forward, shins down to the footboard
-    const knee = opts.seated ? L(side * 0.2, hipY - 0.08, 0.58)
-                             : L(side * 0.18, 0.55 + lift * 0.5, stride * 0.55);
-    const foot = opts.seated ? L(side * 0.2, hipY - 0.52, 0.62)
-                             : L(side * 0.18, 0.1 + lift, stride);
+    const knee = opts.seated ? L(side * 0.17, hipY - 0.07, 0.52)
+                             : L(side * 0.15, 0.56 + lift * 0.55, stride * 0.5 + 0.04 + lift * 0.35);
+    const ankle = opts.seated ? L(side * 0.17, hipY - 0.5, 0.56)
+                              : L(side * 0.15, 0.15 + lift, stride);
     b.mat(MAT.CLOTH);
-    b.beam(hip, knee, 0.145, trousers);
-    b.beam(knee, foot, 0.12, trousers);
-    const toe = opts.seated ? L(side * 0.2, hipY - 0.54, 0.88)
-                            : L(side * 0.18, 0.09 + lift, stride + 0.24);
-    b.mat(MAT.LEATHER); b.beam(foot, toe, 0.13, C('#4a3421'));                                   // boot
+    b.limb(hip, knee, 0.135, 0.1, trousers);                                 // thigh
+    b.limb(knee, ankle, 0.095, 0.07, trousers);                              // shin
+    const toe = opts.seated ? L(side * 0.17, hipY - 0.54, 0.82)
+                            : L(side * 0.15, 0.08 + lift, stride + 0.22);
+    b.mat(MAT.LEATHER);
+    b.limb(ankle, toe, 0.085, 0.07, C('#4a3421'));                           // boot foot
+    E(side * 0.15, (opts.seated ? hipY - 0.42 : 0.2 + lift), opts.seated ? 0.55 : stride - 0.01,
+      0.085, 0.13, 0.09, C('#4a3421'));                                      // boot shaft
     b.mat(0);
   }
+  // pelvis, waist, chest, shoulders — a torso with a waistline
   b.mat(MAT.CLOTH);
-  if (opts.dress)                                                            // flared skirt
-    b.cylinder(x, y + 0.62 + bob, z, 0.62, 0.85, shadeColor(coat, 0.94), 9, 0.34);
-  // tapered torso: coat cylinder, belt, chest, collar scarf
-  b.cylinder(x, y + hipY - 0.12, z, 0.4, 0.78, C(coat), 8, 0.33);
-  b.mat(MAT.LEATHER); b.cylinder(x, y + hipY + 0.1, z, 0.415, 0.16, C('#4a3421'), 8, 0.4);       // belt
-  const buckle = L(0, hipY + 0.18, 0.42);
-  b.mat(MAT.METAL); b.box(buckle[0], buckle[1], buckle[2], 0.11, 0.09, 0.05, C('#d9a441'), yaw);
-  b.mat(MAT.CLOTH); b.cylinder(x, y + hipY + 0.62, z, 0.35, 0.3, shadeColor(coat, 1.06), 8, 0.3);
-  if (opts.apron) {
-    const ap = L(0, hipY + 0.28, 0.36);
-    b.box(ap[0], ap[1], ap[2], 0.3, 0.52, 0.06, C('#f0e6cf'), yaw);
+  E(0, hipY + 0.02, 0, 0.27, 0.2, 0.2, shadeColor(coat, 0.96));
+  E(0, hipY + 0.26, 0, 0.235, 0.23, 0.185, C(coat));
+  E(0, hipY + 0.56, 0, 0.31, 0.3, 0.215, shadeColor(coat, 1.04));
+  E(0, hipY + 0.79, 0, 0.38, 0.15, 0.2, shadeColor(coat, 1.0));
+  E(0, hipY + 0.54, 0.2, 0.14, 0.22, 0.09, C('#e9dfca'));                    // shirt front
+  if (opts.dress) {                                                          // skirt with drape
+    b.lathe(x, y + hipY, z, [[0.47, -0.8], [0.42, -0.52], [0.33, -0.18], [0.26, 0.14]],
+            shadeColor(coat, 0.94), yaw, 0.8, 14);
+    b.lathe(x, y + hipY, z, [[0.475, -0.8], [0.465, -0.7]], shadeColor(coat, 0.78), yaw, 0.8, 14);
+  } else {                                                                   // coat flare to mid-thigh
+    b.lathe(x, y + hipY, z, [[0.36, -0.38], [0.33, -0.2], [0.29, -0.02], [0.27, 0.16]],
+            shadeColor(coat, 0.94), yaw, 0.8, 14);
   }
-  b.cylinder(x, y + hipY + 0.88, z, 0.27, 0.2, C(opts.scarf || '#c96f4a'), 8, 0.24); // scarf
-  const scarfTail = L(0.14, hipY + 0.62, 0.34);                      // scarf tail down the chest
-  b.box(scarfTail[0], scarfTail[1], scarfTail[2], 0.11, 0.3, 0.05, shadeColor(opts.scarf || '#c96f4a', 0.92), yaw);
-  for (let i = 0; i < 3; i++) {                                      // coat buttons
-    const btn = L(-0.13, hipY + 0.66 - i * 0.24, 0.37);
-    b.mat(MAT.METAL); b.blob(btn[0], btn[1], btn[2], 0.045, C('#d9a441'), 0.8, 0, 1, i);
-  }
-  b.mat(MAT.CLOTH);
-  if (!opts.dress) {                                                 // coat tails behind
-    const tail = L(0, hipY - 0.22, -0.36);
-    b.box(tail[0], tail[1], tail[2], 0.3, 0.42, 0.07, shadeColor(coat, 0.88), yaw);
-  } else {                                                           // dress hem band
-    b.cylinder(x, y + 0.6 + bob, z, 0.63, 0.14, shadeColor(coat, 0.8), 9, 0.58);
-  }
-  // satchel on the back with a strap across the chest
-  const pack = L(0, hipY + 0.42, -0.42);
   b.mat(MAT.LEATHER);
-  b.box(pack[0], pack[1], pack[2], 0.3, 0.38, 0.17, C('#8a6844'), yaw);
-  b.box(pack[0], pack[1] + 0.3, pack[2], 0.32, 0.1, 0.19, C(PALETTE.woodDark), yaw);
-  b.beam(L(-0.3, hipY + 0.78, 0.3), L(0.32, hipY + 0.12, 0.36), 0.06, C('#6d4c2e'));
+  b.lathe(x, y + hipY, z, [[0.265, 0.1], [0.27, 0.21]], C('#4a3421'), yaw, 0.78, 14, false); // belt
+  const buckle = L(0, hipY + 0.155, 0.22);
+  b.mat(MAT.METAL); b.box(buckle[0], buckle[1], buckle[2], 0.055, 0.045, 0.025, C('#d9a441'), yaw);
+  if (opts.apron) { b.mat(MAT.CLOTH); E(0, hipY + 0.18, 0.19, 0.2, 0.36, 0.07, C('#f0e6cf')); }
+  for (let i = 0; i < 3; i++) {                                              // coat buttons
+    const btn = L(-0.15, hipY + 0.68 - i * 0.22, 0.2);
+    b.mat(MAT.METAL); b.blob(btn[0], btn[1], btn[2], 0.032, C('#d9a441'), 0.8, 0, 1, i);
+  }
+  // scarf ring + tail, neck
+  b.mat(MAT.CLOTH);
+  b.lathe(x, y + hipY, z, [[0.21, 0.8], [0.19, 0.9], [0.16, 0.94]], C(opts.scarf || '#c96f4a'), yaw, 0.85, 12, false);
+  const scarfTail = L(0.1, hipY + 0.66, 0.24);
+  b.box(scarfTail[0], scarfTail[1], scarfTail[2], 0.055, 0.15, 0.025, shadeColor(opts.scarf || '#c96f4a', 0.92), yaw);
   b.mat(0);
-  for (const side of [-1, 1]) {                                              // arms: shoulder-elbow-hand
-    const ph = walkPhase + (side > 0 ? 0 : Math.PI);
-    const swing = moving ? Math.sin(ph) * 0.4 : Math.sin(walkPhase * 0.4 + side) * 0.04;
-    const shoulder = L(side * 0.42, hipY + 0.78, 0);
-    // seated: arms reach forward to the reins
-    const elbow = opts.seated ? L(side * 0.48, hipY + 0.42, 0.34)
-                              : L(side * 0.52, hipY + 0.36, swing * 0.55);
-    const hand = opts.seated ? L(side * 0.34, hipY + 0.34, 0.78)
-                             : L(side * 0.5, hipY - 0.02, swing);
-    b.mat(MAT.CLOTH);
-    b.beam(shoulder, elbow, 0.125, shadeColor(coat, 0.94));
-    b.beam(elbow, hand, 0.105, shadeColor(coat, 1.0));
-    b.beam(elbow, hand, 0.115, shadeColor(coat, 0.82));              // cuff hint at wrist end
-    b.mat(0); b.blob(hand[0], hand[1], hand[2], 0.13, skin, 0.9, 0, 1, side);
-  }
-  // head: rounded, hair cap, nose, hat with band
-  const headY = y + hipY + 1.32;
-  b.blob(x, headY, z, 0.31, skin, 1.02, 0, 1, 2);
-  const nose = L(0, hipY + 1.28, 0.31);
-  b.blob(nose[0], nose[1], nose[2], 0.075, shadeColor('#e0b48f', 0.94), 0.9, 0, 1, 1);
-  for (const side of [-1, 1]) {
-    const eye = L(side * 0.12, hipY + 1.4, 0.285);
-    b.blob(eye[0], eye[1], eye[2], 0.04, C('#33261a'), 0.9, 0, 1, side);
-  }
-  const hairBack = L(0, hipY + 1.42, -0.1);
-  b.mat(MAT.HAIR);
-  b.blob(hairBack[0], hairBack[1], hairBack[2], 0.315, C(opts.hair || '#5d4230'), 0.92, 0, 1, 4);
-  for (const side of [-1, 1]) {                                      // hair side locks + cheeks
-    const lock = L(side * 0.29, hipY + 1.24, -0.02);
-    b.mat(MAT.HAIR); b.blob(lock[0], lock[1], lock[2], 0.13, C(opts.hair || '#5d4230'), 1.25, 0, 1, side);
-    const cheek = L(side * 0.19, hipY + 1.24, 0.24);
-    b.mat(0); b.blob(cheek[0], cheek[1], cheek[2], 0.07, C('#d99a76'), 0.8, 0, 1, side);
-  }
-  if (opts.bun) {
-    const bun = L(0, hipY + 1.62, -0.3);
-    b.blob(bun[0], bun[1], bun[2], 0.17, C(opts.hair || '#5d4230'), 0.9, 0, 1, 1);
-  }
-  if (opts.beard) {
-    const beard = L(0, hipY + 1.08, 0.2);
-    b.cone(beard[0], beard[1] - 0.42, beard[2], 0.24, 0.55, C(opts.hair || '#8a7f72'), 7);
-  }
-  b.mat(MAT.CLOTH);
-  b.cylinder(x, headY + 0.2, z, 0.5, 0.08, C(hat), 11, 0.5);                 // brim
-  b.cylinder(x, headY + 0.26, z, 0.33, 0.34, C(hat), 10, 0.28);              // crown
+  b.limb(L(0, hipY + 0.84, 0), L(0, hipY + 1.04, 0.01), 0.095, 0.085, skin); // neck
+  // satchel: smaller, hugs the back; strap over the shoulder
   b.mat(MAT.LEATHER);
-  b.cylinder(x, headY + 0.27, z, 0.345, 0.11, shadeColor(hat, 0.72), 10, 0.335); // hat band
+  E(0, hipY + 0.46, -0.3, 0.21, 0.27, 0.13, C('#8a6844'));
+  E(0, hipY + 0.66, -0.31, 0.22, 0.11, 0.14, C(PALETTE.woodDark));           // flap
+  b.beam(L(-0.24, hipY + 0.84, 0.14), L(0.2, hipY + 0.2, 0.22), 0.035, C('#6d4c2e'));
+  b.mat(0);
+  for (const side of [-1, 1]) {                                              // arms: shoulder-elbow-wrist-hand
+    const ph = walkPhase + (side > 0 ? 0 : Math.PI);
+    const swing = moving ? Math.sin(ph) * 0.34 : Math.sin(walkPhase * 0.4 + side) * 0.03;
+    const shoulder = L(side * 0.35, hipY + 0.76, 0);
+    const elbow = opts.seated ? L(side * 0.44, hipY + 0.4, 0.3)
+                              : L(side * 0.45, hipY + 0.4, swing * 0.5 + 0.05);
+    const wrist = opts.seated ? L(side * 0.3, hipY + 0.37, 0.72)
+                              : L(side * 0.43, hipY + 0.08, swing + 0.09);
+    b.mat(MAT.CLOTH);
+    E(side * 0.36, hipY + 0.78, 0, 0.13, 0.125, 0.13, shadeColor(coat, 0.98)); // shoulder cap
+    b.limb(shoulder, elbow, 0.105, 0.085, shadeColor(coat, 0.96));           // upper arm
+    b.limb(elbow, wrist, 0.08, 0.062, shadeColor(coat, 1.02));               // forearm
+    const cuff = L(side * (opts.seated ? 0.32 : 0.435), hipY + (opts.seated ? 0.38 : 0.13),
+                   opts.seated ? 0.66 : swing + 0.08);
+    b.limb(cuff, wrist, 0.078, 0.07, shadeColor(coat, 0.8));                 // cuff
+    b.mat(0);
+    const hand = opts.seated ? L(side * 0.29, hipY + 0.36, 0.8)
+                             : L(side * 0.43, hipY - 0.03, swing + 0.1);
+    b.ellipsoid(hand[0], hand[1], hand[2], 0.055, 0.09, 0.04, skin, yaw, opts.seated ? 0.9 : 0.15, side);
+  }
+  // head: skull, jaw, nose, eyes, ears
+  const headY = hipY + 1.24;
+  b.mat(0);
+  E(0, headY, 0, 0.225, 0.265, 0.23, skin, 0, 2);
+  E(0, headY - 0.15, 0.04, 0.155, 0.14, 0.16, skin);                         // jaw / chin
+  b.limb(L(0, headY - 0.02, 0.2), L(0, headY - 0.08, 0.3), 0.045, 0.033,
+         shadeColor('#e0b48f', 0.94));                                       // nose
+  for (const side of [-1, 1]) {
+    E(side * 0.085, headY + 0.05, 0.205, 0.03, 0.038, 0.025, C('#33261a'));  // eye
+    E(side * 0.22, headY - 0.01, 0, 0.035, 0.06, 0.045, skin);               // ear
+    b.beam(L(side * 0.045, headY + 0.13, 0.21), L(side * 0.13, headY + 0.145, 0.19),
+           0.016, hairC);                                                    // brow
+  }
+  // hair: cap swept back so the face stays clear, side locks, back fall
+  b.mat(MAT.HAIR);
+  E(0, headY + 0.13, -0.09, 0.235, 0.24, 0.23, hairC, 0.1, 4);
+  for (const side of [-1, 1])
+    b.limb(L(side * 0.2, headY + 0.14, -0.08),
+           L(side * 0.225, headY - (opts.dress ? 0.4 : 0.1), -0.1),
+           0.065, 0.04, hairC);                                             // side lock
+  if (opts.dress) E(0, headY - 0.3, -0.17, 0.19, 0.34, 0.1, hairC, 0.12);    // back fall
+  if (opts.bun) E(0, headY + 0.24, -0.22, 0.11, 0.1, 0.1, hairC);
+  if (opts.beard) {
+    E(0, headY - 0.24, 0.12, 0.165, 0.24, 0.11, hairC, 0.22);                // beard
+    E(0, headY - 0.11, 0.2, 0.11, 0.045, 0.05, hairC);                       // moustache
+  }
+  // hat: curved brim, tapered crown, band — sits on the hair, not a disc
+  b.mat(MAT.CLOTH);
+  b.lathe(x, y + headY + 0.13, z, [[0.365, 0], [0.35, 0.03], [0.26, 0.07]], C(hat), yaw, 0.92, 14);
+  b.lathe(x, y + headY + 0.13, z, [[0.255, 0.05], [0.235, 0.22], [0.195, 0.33]], C(hat), yaw, 0.92, 14);
+  b.mat(MAT.LEATHER);
+  b.lathe(x, y + headY + 0.13, z, [[0.268, 0.05], [0.26, 0.14]], shadeColor(hat, 0.68), yaw, 0.92, 14, false);
   b.mat(0);
 }
-/* Horse and cart: rounded horse with mane, ears, trotting legs and harness;
-   slatted cart with bench, cargo, lantern and true spoked wheels. */
+/* Horse and cart: a horse with an arched neck, wedge head, jointed legs
+   (front knees, hind hocks) and harness; slatted cart with bench, cargo,
+   lantern and true spoked wheels. */
 function buildHorseCart(b, x, y, z, yaw, wheelSpin, moving = false) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const P = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+  const E = (lx, ly, lz, rx, ry, rz, color, pitch = 0, seed = 0) => {
+    const p = P(lx, ly, lz); b.ellipsoid(p[0], p[1], p[2], rx, ry, rz, color, yaw, pitch, seed);
+  };
   b.mat(0);
   b.disc(x, y + 0.07, z + 0.6, 2.9, C('#33402a'), 0.3, 1.25);                // blob shadow
   const coatH = '#7a5638', darkH = '#38271a';
   const trot = moving ? wheelSpin * 2.2 : 0;
-  const bobH = moving ? Math.abs(Math.sin(trot)) * 0.07 : 0;
-  // body: barrel, chest and rump blobs, saddle blanket
+  const bobH = moving ? Math.abs(Math.sin(trot)) * 0.06 : 0;
+  const headBob = moving ? Math.sin(trot * 2) * 0.04 : 0;
+  // body: barrel, chest, rump, withers — one smooth mass
   b.mat(MAT.LEATHER);
-  let p = P(0, 1.62 + bobH, 3.15);
-  b.blob(p[0], p[1], p[2], 0.78, C(coatH), 0.92, 0, 1, 3);
-  p = P(0, 1.66 + bobH, 3.95); b.blob(p[0], p[1], p[2], 0.62, shadeColor(coatH, 1.05), 0.95, 0, 1, 5);
-  p = P(0, 1.66 + bobH, 2.35); b.blob(p[0], p[1], p[2], 0.66, shadeColor(coatH, 0.96), 0.95, 0, 1, 7);
-  p = P(0, 2.28 + bobH, 3.2); b.mat(MAT.CLOTH); b.box(p[0], p[1], p[2], 0.55, 0.13, 0.72, C('#8c3b2e'), yaw);
-  p = P(0, 2.42 + bobH, 3.2); b.mat(MAT.LEATHER); b.box(p[0], p[1], p[2], 0.42, 0.12, 0.5, C(PALETTE.woodDark), yaw);
-  // neck, head, muzzle, ears, mane
-  b.beam(P(0, 1.95 + bobH, 4.25), P(0, 2.62 + bobH, 4.95), 0.34, shadeColor(coatH, 1.03));
-  b.mat(MAT.HAIR);
-  for (let i = 0; i < 5; i++) {                                              // mane segments
-    const t = i / 4;
-    const mp = P(0, 2.15 + t * 0.85 + bobH, 4.05 + t * 0.72);
-    b.box(mp[0], mp[1], mp[2], 0.17, 0.46, 0.32, C(darkH), yaw);
-  }
-  b.mat(MAT.LEATHER);
-  p = P(0, 2.78 + bobH, 5.3); b.box(p[0], p[1], p[2], 0.29, 0.36, 0.58, shadeColor(coatH, 1.07), yaw);
-  p = P(0, 2.58 + bobH, 5.85); b.box(p[0], p[1], p[2], 0.22, 0.25, 0.36, shadeColor(coatH, 0.88), yaw);
-  p = P(0, 2.74 + bobH, 5.98); b.mat(MAT.CLOTH);                              // white blaze
-  b.box(p[0], p[1], p[2], 0.09, 0.34, 0.2, C('#e9dfca'), yaw); b.mat(MAT.LEATHER);
+  E(0, 1.68 + bobH, 3.12, 0.5, 0.56, 1.02, C(coatH), 0, 3);
+  E(0, 1.66 + bobH, 3.92, 0.44, 0.52, 0.5, shadeColor(coatH, 1.04), 0, 5);   // chest
+  E(0, 1.72 + bobH, 2.34, 0.47, 0.54, 0.52, shadeColor(coatH, 0.97), 0, 7);  // rump
+  E(0, 2.08 + bobH, 4.02, 0.33, 0.34, 0.44, shadeColor(coatH, 1.02), -0.4);  // withers
+  E(0, 1.42 + bobH, 3.1, 0.46, 0.42, 0.85, shadeColor(coatH, 0.94));         // belly
+  // saddle blanket with side flaps + pad
+  b.mat(MAT.CLOTH);
+  let p = P(0, 2.24 + bobH, 3.25); b.box(p[0], p[1], p[2], 0.52, 0.07, 0.68, C('#8c3b2e'), yaw);
   for (const side of [-1, 1]) {
-    const ear = P(side * 0.17, 3.22 + bobH, 5.05);
-    b.cone(ear[0], ear[1] - 0.14, ear[2], 0.11, 0.44, shadeColor(coatH, 0.92), 5);
-    const eye = P(side * 0.28, 2.92 + bobH, 5.42);
-    b.mat(0); b.blob(eye[0], eye[1], eye[2], 0.055, C('#241a12'), 0.9, 0, 1, side);
-    const blinker = P(side * 0.31, 2.9 + bobH, 5.3);
-    b.mat(MAT.LEATHER); b.box(blinker[0], blinker[1], blinker[2], 0.05, 0.2, 0.24, C(PALETTE.woodDark), yaw);
+    p = P(side * 0.5, 2.04 + bobH, 3.25); b.box(p[0], p[1], p[2], 0.045, 0.22, 0.6, C('#7e3527'), yaw);
   }
-  b.beam(P(-0.3, 2.62 + bobH, 5.55), P(0.3, 2.62 + bobH, 5.55), 0.045, C(darkH)); // bridle
-  // legs: upper, cannon, hoof, diagonal trot pairs
-  const legAt = (lx, lz, phase) => {
-    const swing = moving ? Math.sin(trot + phase) * 0.4 : 0;
-    const lift = moving ? Math.max(0, Math.cos(trot + phase)) * 0.26 : 0;
-    const hip = P(lx, 1.45 + bobH, lz);
-    const knee = P(lx, 0.78 + lift * 0.6, lz + swing * 0.55);
-    const hoof = P(lx, 0.14 + lift, lz + swing);
+  b.mat(MAT.LEATHER);
+  p = P(0, 2.34 + bobH, 3.25); b.box(p[0], p[1], p[2], 0.4, 0.09, 0.48, C(PALETTE.woodDark), yaw);
+  // arched neck in three tapered segments, crest mane along the top edge
+  b.limb(P(0, 1.9 + bobH, 4.1), P(0, 2.32 + bobH, 4.52), 0.37, 0.31, shadeColor(coatH, 1.03));
+  b.limb(P(0, 2.32 + bobH, 4.52), P(0, 2.68 + bobH + headBob, 4.86), 0.31, 0.245, shadeColor(coatH, 1.05));
+  b.mat(MAT.HAIR);
+  for (let i = 0; i < 6; i++) {                                              // mane along crest
+    const t = i / 5;
+    E(0.05, 2.28 + t * 0.78 + bobH, 4.02 + t * 0.72, 0.07, 0.3, 0.2, C(darkH), -0.72, i);
+  }
+  E(0, 3.14 + bobH + headBob, 4.94, 0.13, 0.16, 0.16, C(darkH), -0.4);       // forelock
+  // wedge head: skull, jaw, muzzle, nostrils, blaze, ears, eyes
+  b.mat(MAT.LEATHER);
+  E(0, 2.88 + bobH + headBob, 5.2, 0.23, 0.3, 0.52, shadeColor(coatH, 1.07), 0.55, 2);
+  E(0, 2.68 + bobH + headBob, 5.24, 0.19, 0.18, 0.34, shadeColor(coatH, 0.98), 0.4);  // jaw
+  E(0, 2.6 + bobH + headBob, 5.64, 0.165, 0.19, 0.3, shadeColor(coatH, 0.9), 0.55);   // muzzle
+  b.mat(MAT.CLOTH);
+  E(0, 2.88 + bobH + headBob, 5.62, 0.065, 0.2, 0.07, C('#e9dfca'), 0.55);   // blaze
+  b.mat(MAT.LEATHER);
+  for (const side of [-1, 1]) {
+    E(side * 0.09, 2.52 + bobH + headBob, 5.86, 0.045, 0.04, 0.05, C('#2e2018')); // nostril
+    b.limb(P(side * 0.13, 3.1 + bobH + headBob, 4.94),
+           P(side * 0.17, 3.4 + bobH + headBob, 4.87), 0.07, 0.018,
+           shadeColor(coatH, 0.95));                                         // ear
+    E(side * 0.205, 3.0 + bobH + headBob, 5.36, 0.04, 0.05, 0.055, C('#241a12')); // eye
+    p = P(side * 0.27, 2.96 + bobH + headBob, 5.26);
+    b.box(p[0], p[1], p[2], 0.03, 0.11, 0.14, C(PALETTE.woodDark), yaw);     // blinker
+  }
+  // bridle: noseband + cheek straps
+  b.beam(P(-0.19, 2.66 + bobH + headBob, 5.68), P(0.19, 2.66 + bobH + headBob, 5.68), 0.032, C(darkH));
+  for (const side of [-1, 1])
+    b.beam(P(side * 0.2, 3.08 + bobH + headBob, 5.1), P(side * 0.18, 2.66 + bobH + headBob, 5.66), 0.028, C(darkH));
+  // legs with real joints; diagonal trot pairs, quiet standing offsets
+  const frontLeg = (lx, phase, rest) => {
+    const swing = moving ? Math.sin(trot + phase) * 0.38 : rest;
+    const lift = moving ? Math.max(0, Math.cos(trot + phase)) * 0.24 : 0;
+    const shoulder = P(lx, 1.58 + bobH, 3.95);
+    const knee = P(lx, 0.84 + lift * 0.7, 3.97 + swing * 0.5 + lift * 0.3);
+    const fetlock = P(lx, 0.26 + lift, 3.95 + swing);
     b.mat(MAT.LEATHER);
-    b.beam(hip, knee, 0.17, shadeColor(coatH, 0.97));
-    const mid = P(lx, 0.42 + lift * 0.85, lz + swing * 0.82);
-    b.beam(knee, mid, 0.12, shadeColor(coatH, 0.9));
-    b.mat(MAT.CLOTH); b.beam(mid, hoof, 0.11, C('#e6d9c2')); b.mat(MAT.LEATHER);   // white sock
-    const toe = P(lx, 0.1 + lift, lz + swing + 0.16);
-    b.mat(MAT.METAL); b.beam(hoof, toe, 0.13, C('#3d342a'));
-    b.mat(0);
+    b.limb(shoulder, knee, 0.175, 0.11, shadeColor(coatH, 0.98));            // forearm
+    b.limb(knee, fetlock, 0.095, 0.072, shadeColor(coatH, 0.9));             // cannon
+    b.limb(fetlock, P(lx, 0.12 + lift, 4.0 + swing), 0.075, 0.07, shadeColor(coatH, 0.82)); // pastern
+    E(lx, 0.09 + lift, 4.04 + swing, 0.095, 0.085, 0.13, C('#3d342a'));      // hoof
   };
-  legAt(-0.34, 4.0, 0); legAt(0.34, 4.0, Math.PI);
-  legAt(-0.36, 2.35, Math.PI); legAt(0.36, 2.35, 0);
-  // tail in two segments, swishing
-  const swish = Math.sin(wheelSpin * 1.4) * 0.22;
+  const hindLeg = (lx, phase, rest) => {
+    const swing = moving ? Math.sin(trot + phase) * 0.38 : rest;
+    const lift = moving ? Math.max(0, Math.cos(trot + phase)) * 0.24 : 0;
+    E(lx, 1.38 + bobH, 2.4, 0.2, 0.44, 0.36, shadeColor(coatH, 0.99), -0.35); // thigh
+    const stifle = P(lx, 1.04 + bobH, 2.56 + swing * 0.3);
+    const hock = P(lx, 0.8 + lift * 0.6, 2.24 + swing * 0.45 - lift * 0.25);
+    const fetlock = P(lx, 0.26 + lift, 2.3 + swing);
+    b.mat(MAT.LEATHER);
+    b.limb(stifle, hock, 0.13, 0.09, shadeColor(coatH, 0.95));               // gaskin
+    b.limb(hock, fetlock, 0.085, 0.07, shadeColor(coatH, 0.9));              // cannon
+    b.limb(fetlock, P(lx, 0.12 + lift, 2.35 + swing), 0.072, 0.068, shadeColor(coatH, 0.82));
+    E(lx, 0.09 + lift, 2.4 + swing, 0.095, 0.085, 0.13, C('#3d342a'));       // hoof
+  };
+  frontLeg(-0.3, 0, 0.07); frontLeg(0.3, Math.PI, -0.05);
+  hindLeg(-0.34, Math.PI, -0.04); hindLeg(0.34, 0, 0.06);
+  // tail: dock + two curved, tapering segments, swishing
+  const swish = Math.sin(wheelSpin * 1.4) * 0.2;
   b.mat(MAT.HAIR);
-  b.beam(P(0, 2.05 + bobH, 1.78), P(swish * 0.5, 1.35, 1.5), 0.15, C(darkH));
-  b.beam(P(swish * 0.5, 1.35, 1.5), P(swish, 0.72, 1.42), 0.11, C(darkH));
-  // harness: collar, girth strap, reins to the bench
+  E(0, 2.06 + bobH, 1.8, 0.14, 0.2, 0.18, shadeColor(coatH, 0.95), 0.5);
+  b.limb(P(0, 2.0 + bobH, 1.74), P(swish * 0.45, 1.42, 1.54), 0.125, 0.1, C(darkH));
+  b.limb(P(swish * 0.45, 1.42, 1.54), P(swish, 0.8, 1.5), 0.1, 0.055, C(darkH));
+  // harness: girth strap around the barrel, breast collar, traces, reins
   b.mat(MAT.LEATHER);
-  p = P(0, 2.1 + bobH, 4.3); b.cylinder(p[0], p[1] - 0.55, p[2], 0.52, 1.05, C(PALETTE.woodDark), 9, 0.46);
+  for (let i = 0; i < 12; i++) {
+    const a1 = i / 12 * Math.PI * 2, a2 = (i + 1) / 12 * Math.PI * 2;
+    b.beam(P(Math.cos(a1) * 0.53, 1.68 + bobH + Math.sin(a1) * 0.59, 3.55),
+           P(Math.cos(a2) * 0.53, 1.68 + bobH + Math.sin(a2) * 0.59, 3.55), 0.04, C(darkH));
+  }
+  b.beam(P(-0.42, 1.78 + bobH, 4.32), P(0.42, 1.78 + bobH, 4.32), 0.07, C(PALETTE.woodDark)); // breast collar
   for (const side of [-1, 1]) {
-    b.beam(P(side * 0.55, 1.55, 3.6), P(side * 0.95, 1.25, 1.55), 0.06, C(darkH));   // traces
-    b.beam(P(side * 0.2, 2.7 + bobH, 5.5), P(side * 0.55, 2.15, 1.15), 0.028, C(darkH)); // reins
+    b.beam(P(side * 0.42, 1.78 + bobH, 4.3), P(side * 0.3, 2.2 + bobH, 4.05), 0.05, C(darkH));
+    b.beam(P(side * 0.5, 1.6, 3.6), P(side * 0.95, 1.25, 1.55), 0.055, C(darkH));   // traces
+    b.beam(P(side * 0.19, 2.72 + bobH + headBob, 5.6), P(side * 0.55, 2.15, 1.15), 0.026, C(darkH)); // reins
     p = P(side * 0.62, 1.18, 1.5); b.mat(MAT.WOOD); b.box(p[0], p[1], p[2], 0.07, 0.07, 1.45, C(PALETTE.timber), yaw); // shafts
     b.mat(MAT.LEATHER);
   }

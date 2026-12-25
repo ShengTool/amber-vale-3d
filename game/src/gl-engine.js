@@ -172,6 +172,67 @@ class MeshBuilder {
       else this.quad(pt(ri, si), pt(ri, si + 1), pt(ri + 1, si + 1), pt(ri + 1, si), col, glow, alpha);
     }
   }
+  // Ellipsoid with yaw + pitch — heads, torsos, horse bodies, muzzles.
+  // pitch > 0 tips the top of the ellipsoid toward local +z (forward).
+  ellipsoid(x, y, z, rx, ry, rz, color, yaw = 0, pitch = 0, seed = 0) {
+    const rings = 7, segs = 10;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const pt = (ri, si) => {
+      const phi = (ri / rings) * Math.PI;
+      const th = (si / segs) * Math.PI * 2 + seed * 0.7;
+      let lx = Math.sin(phi) * Math.cos(th) * rx;
+      let ly = Math.cos(phi) * ry;
+      let lz = Math.sin(phi) * Math.sin(th) * rz;
+      const py = ly * cp - lz * sp, pz = ly * sp + lz * cp; ly = py; lz = pz;
+      return [x + lx * cy + lz * sy, y + ly, z - lx * sy + lz * cy];
+    };
+    for (let ri = 0; ri < rings; ri++) for (let si = 0; si < segs; si++) {
+      const tone = 0.84 + (ri / rings) * 0.26 + ((si * 29 + ri * 13) % 5) * 0.02;
+      const col = shadeColorArr(color, tone);
+      if (ri === 0) this.tri(pt(0, si), pt(1, si + 1), pt(1, si), col);
+      else if (ri === rings - 1) this.tri(pt(ri, si), pt(ri + 1, si), pt(ri, si + 1), col);
+      else this.quad(pt(ri, si), pt(ri, si + 1), pt(ri + 1, si + 1), pt(ri + 1, si), col);
+    }
+  }
+  // Tapered round limb between two points — arms, legs, necks, tails.
+  limb(a, b, r1, r2, color, sides = 8) {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const l = Math.hypot(...d) || 1; d[0] /= l; d[1] /= l; d[2] /= l;
+    const ref = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let u = [ref[1] * d[2] - ref[2] * d[1], ref[2] * d[0] - ref[0] * d[2], ref[0] * d[1] - ref[1] * d[0]];
+    const ul = Math.hypot(...u) || 1; u = u.map((n) => n / ul);
+    const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+    const ring = (p, r, i) => {
+      const t = i / sides * Math.PI * 2, co = Math.cos(t) * r, si = Math.sin(t) * r;
+      return [p[0] + u[0] * co + v[0] * si, p[1] + u[1] * co + v[1] * si, p[2] + u[2] * co + v[2] * si];
+    };
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      this.quad(ring(a, r1, i), ring(a, r1, j), ring(b, r2, j), ring(b, r2, i),
+                shadeColorArr(color, 0.86 + (i % 4) * 0.07));
+      this.tri(b, ring(b, r2, j), ring(b, r2, i), shadeColorArr(color, 1.0));
+    }
+  }
+  // Elliptical lathe around Y — skirts, coat flares, hat brims.
+  // profile: [[radius, dy], ...] bottom to top; scaleZ squashes depth.
+  lathe(x, y, z, profile, color, yaw = 0, scaleZ = 0.82, sides = 12, cap = true) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const pt = (pi, si) => {
+      const [r, dy] = profile[pi];
+      const t = si / sides * Math.PI * 2;
+      const lx = Math.cos(t) * r, lz = Math.sin(t) * r * scaleZ;
+      return [x + lx * cy + lz * sy, y + dy, z - lx * sy + lz * cy];
+    };
+    for (let pi = 0; pi < profile.length - 1; pi++) for (let si = 0; si < sides; si++) {
+      const sj = (si + 1) % sides;
+      this.quad(pt(pi, si), pt(pi, sj), pt(pi + 1, sj), pt(pi + 1, si),
+                shadeColorArr(color, 0.9 + (si % 5) * 0.02 + pi * 0.015));
+    }
+    const top = profile[profile.length - 1];
+    if (cap) for (let si = 0; si < sides; si++)
+      this.tri([x, y + top[1], z], pt(profile.length - 1, si), pt(profile.length - 1, (si + 1) % sides),
+               shadeColorArr(color, 1.04));
+  }
   // Flat ground disc — soft blob shadows and worn-earth patches.
   disc(x, y, z, r, color, alpha = 1, squashZ = 1) {
     const segs = 12;
